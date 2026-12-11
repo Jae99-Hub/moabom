@@ -8,6 +8,7 @@ import { TYPE_LABEL, quoteWord } from '../../constants/itemMeta'
 import { useEscapeKey } from '../../hooks/useEscapeKey'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { reportProblem } from '../../utils/report'
+import { showToast } from '../../store/dialogs'
 import { josa } from '../../utils/korean'
 import { displayTitle, isSameQuote, isSameWork, quoteSource } from '../../utils/anthology'
 import Thumb from './Thumb'
@@ -100,6 +101,12 @@ function PickerDialog({ req }: { req: PickerRequest }) {
   const submit = (): void => {
     if (!item || !canSubmit) return
     const r = act().addPicked(target === 'new' ? { newTitle: newTitle.trim() } : { anthologyId: target }, item, quotes ?? [], pick)
+    if (!r) {
+      // 고르는 사이 그 작품집이 다른 기기에서 지워졌다 — 새 작품집으로 담도록
+      setTarget('new')
+      showToast('고른 작품집이 지워져서 담지 못했어요. 새 작품집 제목을 적어 주세요.')
+      return
+    }
     // 편집 화면에서 열었으면 바로 그 자리로 돌아간다
     if (fixed && act().view === 'editor') {
       act().closePicker()

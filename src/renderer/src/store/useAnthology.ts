@@ -54,7 +54,7 @@ interface AnthologyState {
   /** 고른 글을 담는다. 대상은 있던 작품집(id)이거나 새 제목 */
   addPicked: (
     target: { anthologyId: string } | { newTitle: string }, item: Item, quotes: Quote[], pick: AnthologyPick
-  ) => { anthologyId: string; entryId: string; merged: boolean; title: string }
+  ) => { anthologyId: string; entryId: string; merged: boolean; title: string } | null
   rename: (id: string, title: string) => void
   move: (id: string, entryId: string, dir: -1 | 1) => void
   updateEntry: (id: string, entryId: string, patch: Partial<Pick<AnthologyEntry, 'review' | 'reviewIncluded'>>) => void
@@ -69,12 +69,17 @@ interface AnthologyState {
 
 const SAVE_DELAY = 400
 const RETRY_DELAY = 5000
+const RETRY_MAX = 5 * 60 * 1000
 /** 저장을 기다리는 작품집 → 타이머 */
 const pending = new Map<string, ReturnType<typeof setTimeout>>()
 /** 지금 저장 중인 작품집 (같은 권을 겹쳐 저장하지 않게) */
 const inFlight = new Map<string, Promise<void>>()
-/** 저장하지 못해 다시 해 볼 작품집 */
-const failedIds = new Set<string>()
+/** 저장하지 못해 다시 해 볼 작품집 → 지금까지 실패한 횟수 (다시 해 보는 간격을 늘린다) */
+const failedIds = new Map<string, number>()
+/** 지우는 중인 작품집 — 되돌리기는 지우기가 끝난 뒤에 */
+const removing = new Map<string, Promise<void>>()
+/** 불러오는 동안 이 화면에서 저장·삭제한 작품집 — 불러온 목록이 그보다 옛것일 수 있다 */
+const touchedDuringLoad = new Map<string, 'saved' | 'removed'>()
 let loadSeq = 0
 let toldSaveError = false
 
@@ -107,19 +112,22 @@ export const useAnthology = create<AnthologyState>((set, get) => {
       await run
       inFlight.delete(id)
       failedIds.delete(id)
+      touchedDuringLoad.set(id, 'saved')
       refreshSaveState()
       if (window.api.sync) useStore.getState().requestSync() // 데스크톱: 잠시 뒤 클라우드에도
     } catch (e) {
       inFlight.delete(id)
-      // 연결이 끊겼거나 저장소 문제 — 화면의 글은 그대로 두고 잠시 뒤 다시 저장한다
-      pending.set(id, setTimeout(() => { void saveNow(id) }, RETRY_DELAY))
-      failedIds.add(id)
+      // 연결이 끊겼거나 저장소 문제 — 화면의 글은 그대로 두고 잠시 뒤 다시 저장한다 (실패할수록 간격을 늘림, 최대 5분)
+      const tries = (failedIds.get(id) ?? 0) + 1
+      failedIds.set(id, tries)
+      pending.set(id, setTimeout(() => { void saveNow(id) }, Math.min(RETRY_DELAY * 2 ** (tries - 1), RETRY_MAX)))
       refreshSaveState()
       if (!toldSaveError) {
         toldSaveError = true
         showToast('작품집을 저장하지 못했어요. 화면의 글은 그대로 있고, 잠시 뒤 다시 저장해요.')
       }
-      if (!/fetch|network/i.test(String((e as Error)?.message ?? e))) reportProblem('anthology.save', e)
+      // 문제 알림은 권마다 처음 한 번만
+      if (tries === 1 && !/fetch|network/i.test(String((e as Error)?.message ?? e))) reportProblem('anthology.save', e)
     }
   }
 
@@ -153,6 +161,7 @@ export const useAnthology = create<AnthologyState>((set, get) => {
     load: async (opts = {}) => {
       if (!get().enabled) return
       const seq = ++loadSeq
+      touchedDuringLoad.clear()
       if (opts.fresh) {
         for (const t of pending.values()) clearTimeout(t)
         pending.clear()
@@ -162,10 +171,13 @@ export const useAnthology = create<AnthologyState>((set, get) => {
       try {
         const list = await window.api.anthologies.list()
         if (seq !== loadSeq) return // 그사이 다시 불러옴
-        // 아직 저장하지 못한(또는 저장 중인) 권은 화면의 것을 그대로 둔다
+        // 아직 저장하지 못한(또는 저장 중인) 권, 불러오는 사이 저장한 권은 화면의 것을 그대로 둔다.
+        // 불러오는 사이 지운 권은 목록에 있어도 넣지 않는다.
         const local = new Map(get().anthologies.map((a) => [a.id, a]))
-        const keep = (id: string): boolean => pending.has(id) || inFlight.has(id)
-        const merged = list.map((a) => (keep(a.id) && local.get(a.id) ? local.get(a.id)! : a))
+        const keep = (id: string): boolean => pending.has(id) || inFlight.has(id) || touchedDuringLoad.get(id) === 'saved'
+        const merged = list
+          .filter((a) => touchedDuringLoad.get(a.id) !== 'removed' && !removing.has(a.id))
+          .map((a) => (keep(a.id) && local.get(a.id) ? local.get(a.id)! : a))
         for (const a of get().anthologies) if (keep(a.id) && !merged.some((m) => m.id === a.id)) merged.unshift(a)
         set((s) => ({
           anthologies: merged,
@@ -212,6 +224,7 @@ export const useAnthology = create<AnthologyState>((set, get) => {
     addPicked: (target, item, quotes, pick) => {
       const list = get().anthologies
       const base = 'anthologyId' in target ? list.find((a) => a.id === target.anthologyId) : undefined
+      if ('anthologyId' in target && !base) return null // 고르는 사이 다른 기기에서 지워짐
       const from = base ?? emptyAnthology('newTitle' in target ? target.newTitle : '')
       const { anthology, entryId, merged } = addToAnthology(from, item, quotes, pick)
       set({ anthologies: base ? list.map((a) => (a.id === base.id ? anthology : a)) : [anthology, ...list] })
@@ -256,7 +269,8 @@ export const useAnthology = create<AnthologyState>((set, get) => {
       }))
       refreshSaveState()
       // 작품집 표의 그 한 권에만 '지움' 표시 (15일 뒤 정리). 보관함의 기록은 건드리지 않는다
-      void (async () => {
+      touchedDuringLoad.set(id, 'removed')
+      const job = (async () => {
         try {
           await inFlight.get(id)?.catch(() => {})
           await window.api.anthologies.remove(id) // false = 저장된 적 없는 빈 작품집 → 지울 것이 없음
@@ -266,8 +280,11 @@ export const useAnthology = create<AnthologyState>((set, get) => {
           get().restore(anthology, index, { local: true })
           showToast('작품집을 삭제하지 못했어요. 잠시 뒤 다시 해 주세요.')
           reportProblem('anthology.remove', e)
+        } finally {
+          removing.delete(id)
         }
       })()
+      removing.set(id, job)
       return { anthology, index }
     },
     restore: (anthology, index, opts = {}) => {
@@ -277,9 +294,12 @@ export const useAnthology = create<AnthologyState>((set, get) => {
         anthologies.splice(Math.min(index, anthologies.length), 0, anthology)
         return { anthologies }
       })
+      touchedDuringLoad.set(anthology.id, 'saved')
       if (opts.local) return
       void (async () => {
         try {
+          // 지우기가 아직 끝나지 않았으면 먼저 끝낸 뒤에 (되살린 뒤에 지움 표시가 붙지 않게)
+          await removing.get(anthology.id)
           // 지움 표시를 풀고, 그사이 고친 것이 있을 수 있으니 이 화면의 글로 한 번 더 저장
           await window.api.anthologies.restore(anthology.id)
           queueSave(anthology.id, 0)

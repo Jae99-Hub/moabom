@@ -493,9 +493,10 @@ const COLLISION = `AND NOT EXISTS (SELECT 1 FROM items cur
 export function getOtherScopeInfo(): OtherScopeInfo {
   if (currentUserId) {
     // anon: 순수 로컬 + 로컬 고아(user_id NULL). otherAccount: 클라우드에 존재(server_id NOT NULL)하는 분만.
+    // 로그인 없이 만든 작품집도 '로그인 없이 쓴 기록'에 함께 센다 (같이 계정으로 옮긴다)
     const anon = scopeNum(queryOne(
       `SELECT COUNT(*) n FROM items WHERE is_deleted=0 AND user_id IS NULL ${COLLISION}`,
-      { ':uid': currentUserId }))
+      { ':uid': currentUserId })) + anonAnthologyCount()
     const other = scopeNum(queryOne(
       `SELECT COUNT(*) n FROM items WHERE is_deleted=0 AND user_id IS NOT NULL AND user_id != :uid AND server_id IS NOT NULL ${COLLISION}`,
       { ':uid': currentUserId }))
@@ -503,6 +504,10 @@ export function getOtherScopeInfo(): OtherScopeInfo {
   }
   const acct = scopeNum(queryOne("SELECT COUNT(*) n FROM items WHERE is_deleted=0 AND user_id IS NOT NULL"))
   return { loggedIn: false, anon: 0, otherAccount: acct }
+}
+
+function anonAnthologyCount(): number {
+  return scopeNum(queryOne('SELECT COUNT(*) n FROM anthologies WHERE is_deleted = 0 AND user_id IS NULL'))
 }
 
 /** 대상 후보 중 현재계정 기존항목과 충돌하지 않고, 배치 내 정규화 제목+유형 중복은 최소 id 1건만 남긴 id 목록. */
@@ -547,11 +552,13 @@ export function importOtherScopeItems(source: 'anon' | 'otherAccount'): { import
       save()
     }
     // 로그인 없이 만든 작품집도 함께 이 계정으로 (다른 계정의 작품집은 그 계정 것이라 옮기지 않음)
+    let movedAnthologies = 0
     if (source === 'anon') {
       db.run(`UPDATE anthologies SET user_id = :uid, synced = 0, is_dirty = 1 WHERE user_id IS NULL AND is_deleted = 0`, { ':uid': currentUserId })
-      if (db.getRowsModified() > 0) save()
+      movedAnthologies = db.getRowsModified()
+      if (movedAnthologies > 0) save()
     }
-    return { imported: ids.length, skipped: total - ids.length }
+    return { imported: ids.length + movedAnthologies, skipped: total - ids.length }
   }
 
   // 비로그인(열람 전용): 대상 계정 last_sync_at 리셋(재로그인 시 full pull로 user_id 백필) 후 user_id NULL flip

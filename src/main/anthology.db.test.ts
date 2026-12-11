@@ -149,6 +149,21 @@ describe('작품집 저장', () => {
   })
 })
 
+describe('로그인 없이 만든 작품집', () => {
+  it("로그인 뒤 '로그인 없이 쓴 기록'에 함께 세고, 계정으로 옮기면 보이고 올릴 목록에 들어간다", () => {
+    db.setCurrentUserId(null)
+    db.saveAnthology({ id: A1, title: '로그인 전에 만든 것', entries: [] })
+    db.setCurrentUserId(UID)
+    expect(db.getAnthologies()).toHaveLength(0)
+    expect(db.getOtherScopeInfo().anon).toBe(1)
+    const r = db.importOtherScopeItems('anon')
+    expect(r.imported).toBe(1)
+    expect(db.getAnthologies().map((a) => a.title)).toEqual(['로그인 전에 만든 것'])
+    expect(db.getDirtyAnthologies().map((a) => a.id)).toEqual([A1])
+    expect(db.getOtherScopeInfo().anon).toBe(0)
+  })
+})
+
 describe('작품집 동기화 (데스크톱 DB 쪽)', () => {
   it('고친 작품집만 올릴 목록에 나오고, 올리는 사이 또 고치면 다시 올린다', () => {
     db.setCurrentUserId(UID)

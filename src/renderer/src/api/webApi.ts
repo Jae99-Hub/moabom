@@ -534,7 +534,10 @@ export async function setupWebApi(): Promise<void> {
       // 로그인했는데 이 브라우저에 로그인 없이 쓴 기록이 남아 있으면 그 개수 (계정으로 옮길 수 있게)
       scopeInfo: async () => {
         const loggedIn = await isAuthenticated()
-        const anon = loggedIn ? anonLoad<Row[]>(ANON.items, []).filter((i) => !i.is_deleted).length : 0
+        // 로그인 없이 만든 작품집도 함께 센다 (같이 계정으로 옮긴다)
+        const anon = loggedIn
+          ? anonLoad<Row[]>(ANON.items, []).filter((i) => !i.is_deleted).length + anonAnthologies().filter((a) => !a.is_deleted).length
+          : 0
         return { loggedIn, anon, otherAccount: 0 }
       },
 
@@ -590,6 +593,19 @@ export async function setupWebApi(): Promise<void> {
         }
         anonSave(ANON.items, anonLoad<Row[]>(ANON.items, []).filter((i) => !done.has(i.id)))
         anonSave(ANON.quotes, anonLoad<Row[]>(ANON.quotes, []).filter((q) => !done.has(q.item_id)))
+        // 로그인 없이 만든 작품집도 계정으로 (옮긴 것만 이 브라우저에서 지우고, 실패한 것은 남겨 다음에 다시)
+        const movedBooks = new Set<string>()
+        for (const a of anonAnthologies().filter((x) => !x.is_deleted)) {
+          try {
+            await restoreAnthologiesFromBackup(userId, [rowToAnthology(a)])
+            movedBooks.add(a.id)
+            imported++
+          } catch (err) {
+            reportProblem('import.anthology', err)
+            failed++
+          }
+        }
+        if (movedBooks.size) anonSave(ANON.anthologies, anonLoad<AnthologyRow[]>(ANON.anthologies, []).filter((a) => !movedBooks.has(a.id)))
         return { imported, skipped: 0, failed }
       },
     },
