@@ -1,3 +1,5 @@
+import type { Anthology } from './anthology'
+
 export type ItemType = 'book' | 'movie' | 'drama' | 'documentary'
 export type ItemStatus = 'want' | 'reading' | 'done' | 'dropped'
 
@@ -160,6 +162,23 @@ declare global {
         setLastSyncAt: (ts: string, userId?: string) => Promise<void>
         clearItemDirty: (localId: number, seenUpdatedAt?: string) => Promise<void>
         clearQuoteDirty: (localId: number, seenUpdatedAt?: string) => Promise<void>
+        // 작품집 (데스크톱만 — 웹은 클라우드에 바로 쓴다)
+        getDirtyAnthologies?: () => Promise<Record<string, unknown>[]>
+        markAnthologySynced?: (id: string, seenUpdatedAt?: string) => Promise<void>
+        upsertAnthologiesFromCloud?: (rows: unknown[]) => Promise<void>
+        getAnthologySyncAt?: (userId: string) => Promise<string>
+        setAnthologySyncAt?: (ts: string, userId: string) => Promise<void>
+      }
+      /** 작품집 — 담은 글의 사본만 저장한다. 원래 기록(items·quotes)과는 따로 */
+      anthologies: {
+        list: () => Promise<Anthology[]>
+        /** 저장했으면 true. 지운 작품집·다른 계정의 작품집이면 false */
+        save: (doc: Pick<Anthology, 'id' | 'title' | 'entries' | 'created_at'>) => Promise<boolean>
+        remove: (id: string) => Promise<boolean>
+        restore: (id: string) => Promise<boolean>
+        /** 데스크톱만: 지금 그려 둔 인쇄 지면을 PDF 파일로 */
+        savePdf?: (title: string) => Promise<{ success: boolean; path?: string; canceled?: boolean; error?: string }>
+        openLastPdf?: () => Promise<boolean>
       }
       trash: {
         getAll: () => Promise<TrashItem[]>

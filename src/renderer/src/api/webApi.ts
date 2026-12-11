@@ -8,12 +8,15 @@ import { supabase, isSupabaseConfigured, storedUserId } from './supabaseClient'
 import { isExactMatch, mergeItemFields } from './syncMatch'
 import { reportProblem } from '../utils/report'
 import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbResult } from '../types'
+import type { Anthology } from '../types/anthology'
+import { anthologyOn } from '../utils/anthologySetting'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
 const ANON = {
   items:   'moabom_items',
   quotes:  'moabom_quotes',
   nextId:  'moabom_next_id',
+  anthologies: 'moabom_anthologies',
 }
 
 function anonLoad<T>(key: string, def: T): T {
@@ -92,6 +95,116 @@ async function purgeExpiredTrash(days = TRASH_DAYS): Promise<void> {
   }
   await supabase.from('quotes').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
   await supabase.from('items').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
+  // 지운 작품집 (작품집을 쓰는 사람만 — 쓰지 않으면 요청도 보내지 않는다)
+  if (anthologyOn()) await supabase.from('anthologies').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
+}
+
+// ── 작품집 ───────────────────────────────────────────────────────
+// 한 권 = 클라우드 anthologies 표의 한 행 (로그인 없이는 이 브라우저에). 담은 글은 사본(content)이라
+// items·quotes와 이어져 있지 않다 → 여기서 무엇을 해도 원래 감상·별점·명대사는 그대로.
+type AnthologyRow = Row & { id: string; title: string; entries: unknown[]; created_at: string; updated_at: string }
+
+
+
+function rowToAnthology(r: Row): Anthology {
+  const content = r.content as { entries?: unknown } | null | undefined
+  const entries = Array.isArray(r.entries) ? r.entries : Array.isArray(content?.entries) ? content.entries : []
+  return {
+    id: String(r.id), title: String(r.title ?? ''), entries: entries as Anthology['entries'],
+    created_at: String(r.created_at ?? ''), updated_at: String(r.updated_at ?? ''),
+  }
+}
+
+/** 이 브라우저(로그인 없이)의 작품집 — 15일 지난 지운 작품집은 여기서 정리 */
+function anonAnthologies(): AnthologyRow[] {
+  const cutoff = new Date(Date.now() - TRASH_DAYS * 86400000).toISOString()
+  const all = anonLoad<AnthologyRow[]>(ANON.anthologies, [])
+  const kept = all.filter((a) => !(a.is_deleted && String(a.deleted_at ?? '') < cutoff))
+  if (kept.length !== all.length) anonSave(ANON.anthologies, kept)
+  return kept
+}
+
+const webAnthologies: Window['api']['anthologies'] = {
+  list: async () => {
+    const userId = await currentUserId()
+    if (!userId) {
+      return anonAnthologies().filter((a) => !a.is_deleted)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(rowToAnthology)
+    }
+    const { data, error } = await supabase.from('anthologies')
+      .select('id,title,content,created_at,updated_at')
+      .eq('user_id', userId).not('is_deleted', 'is', true)
+      .order('updated_at', { ascending: false })
+    if (error) throw error
+    return (data ?? []).map(rowToAnthology)
+  },
+  save: async (doc) => {
+    const userId = await currentUserId()
+    const now = nowIso()
+    const title = String(doc.title ?? '').slice(0, 200)
+    if (!userId) {
+      const list = anonAnthologies()
+      const cur = list.find((a) => a.id === doc.id)
+      if (cur?.is_deleted) return false
+      const next: AnthologyRow = { id: doc.id, title, entries: doc.entries, created_at: cur?.created_at ?? doc.created_at ?? now, updated_at: now, is_deleted: false, deleted_at: null }
+      anonSave(ANON.anthologies, cur ? list.map((a) => (a.id === doc.id ? next : a)) : [...list, next])
+      return true
+    }
+    const content = { v: 1, entries: doc.entries }
+    // 지운 작품집은 고치지 않는다 (지운 뒤 늦게 도착한 저장이 되살리지 않게)
+    const { data, error } = await supabase.from('anthologies')
+      .update({ title, content, updated_at: now })
+      .eq('id', doc.id).eq('user_id', userId).not('is_deleted', 'is', true)
+      .select('id')
+    if (error) throw error
+    if (data && data.length > 0) return true
+    const { error: insertError } = await supabase.from('anthologies').insert({
+      id: doc.id, user_id: userId, title, content, created_at: toIsoOrNow(doc.created_at), updated_at: now,
+      is_deleted: false, deleted_at: null,
+    })
+    if (insertError) {
+      if (insertError.code === '23505') return false // 이미 있는데 지운 작품집
+      throw insertError
+    }
+    return true
+  },
+  remove: async (id) => {
+    const userId = await currentUserId()
+    const now = nowIso()
+    if (!userId) {
+      const list = anonAnthologies()
+      if (!list.some((a) => a.id === id && !a.is_deleted)) return false
+      anonSave(ANON.anthologies, list.map((a) => (a.id === id ? { ...a, is_deleted: true, deleted_at: now, updated_at: now } : a)))
+      return true
+    }
+    const { data, error } = await supabase.from('anthologies')
+      .update({ is_deleted: true, deleted_at: now, updated_at: now })
+      .eq('id', id).eq('user_id', userId).not('is_deleted', 'is', true)
+      .select('id')
+    if (error) throw error
+    return !!data && data.length > 0
+  },
+  restore: async (id) => {
+    const userId = await currentUserId()
+    const now = nowIso()
+    if (!userId) {
+      const list = anonAnthologies()
+      if (!list.some((a) => a.id === id && a.is_deleted)) return false
+      anonSave(ANON.anthologies, list.map((a) => (a.id === id ? { ...a, is_deleted: false, deleted_at: null, updated_at: now } : a)))
+      return true
+    }
+    const { data, error } = await supabase.from('anthologies')
+      .update({ is_deleted: false, deleted_at: null, updated_at: now })
+      .eq('id', id).eq('user_id', userId).eq('is_deleted', true)
+      .select('id')
+    if (error) throw error
+    return !!data && data.length > 0
+  },
+}
+
+function toIsoOrNow(s: string | null | undefined): string {
+  const ms = s ? new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z').getTime() : NaN
+  return Number.isNaN(ms) ? nowIso() : new Date(ms).toISOString()
 }
 
 /** 지금 로그인한 계정 id. 이 기기에 저장된 로그인으로 판단해 작업마다 서버에 묻지 않는다.
@@ -224,7 +337,12 @@ async function downloadBackup(userId: string | null, label = '백업'): Promise<
   } else {
     ;[items, quotes] = await Promise.all([fetchAllRows('items', userId), fetchAllRows('quotes', userId)])
   }
-  const json = JSON.stringify({ app: 'moabom', exported_at: nowIso(), items, quotes }, null, 2)
+  // 작품집은 있을 때만 넣는다 (쓰지 않는 사람의 백업 파일은 예전과 같은 모양)
+  let anthologies: Anthology[] = []
+  if (!userId || anthologyOn()) {
+    try { anthologies = await webAnthologies.list() } catch (err) { reportProblem('anthology.backup', err) }
+  }
+  const json = JSON.stringify({ app: 'moabom', exported_at: nowIso(), items, quotes, ...(anthologies.length ? { anthologies } : {}) }, null, 2)
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
@@ -291,11 +409,39 @@ async function restoreCloudFromBackup(userId: string, items: Row[], quotes: Row[
   }
 }
 
-function readBackupFile(text: string): { items: Row[]; quotes: Row[] } {
-  const parsed = JSON.parse(text) as { items?: unknown; quotes?: unknown }
+export function readBackupFile(text: string): { items: Row[]; quotes: Row[]; anthologies: Anthology[] } {
+  const parsed = JSON.parse(text) as { items?: unknown; quotes?: unknown; anthologies?: unknown }
   if (!Array.isArray(parsed?.items) || !Array.isArray(parsed?.quotes)) throw new Error('invalid-backup')
   const isRow = (v: unknown): v is Row => !!v && typeof v === 'object'
-  return { items: parsed.items.filter(isRow), quotes: parsed.quotes.filter(isRow) }
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const anthologies = (Array.isArray(parsed.anthologies) ? parsed.anthologies : [])
+    .filter(isRow).filter((r) => UUID.test(String(r.id))).map(rowToAnthology)
+  return { items: parsed.items.filter(isRow), quotes: parsed.quotes.filter(isRow), anthologies }
+}
+
+/** 백업의 작품집을 되살린다 — 같은 번호면 그 자리를 백업 내용으로, 없으면 새로 넣음.
+ *  백업에 없던 지금 작품집은 그대로 둔다 (작품집은 사본이라 지울 이유가 없음). */
+export async function restoreAnthologiesFromBackup(userId: string | null, list: Anthology[]): Promise<void> {
+  const now = nowIso()
+  if (!userId) {
+    const cur = anonLoad<AnthologyRow[]>(ANON.anthologies, [])
+    const byId = new Map(cur.map((a) => [a.id, a]))
+    for (const a of list) {
+      byId.set(a.id, { id: a.id, title: a.title, entries: a.entries, created_at: a.created_at || now, updated_at: now, is_deleted: false, deleted_at: null })
+    }
+    anonSave(ANON.anthologies, [...byId.values()])
+    return
+  }
+  for (const a of list) {
+    const fields = { title: a.title.slice(0, 200), content: { v: 1, entries: a.entries }, updated_at: now, is_deleted: false, deleted_at: null }
+    const { data, error } = await supabase.from('anthologies').update(fields).eq('id', a.id).eq('user_id', userId).select('id')
+    if (error) throw error
+    if (data && data.length > 0) continue
+    const insert = async (id: string) => supabase.from('anthologies').insert({ id, user_id: userId, created_at: toIsoOrNow(a.created_at), ...fields })
+    let { error: insertError } = await insert(a.id)
+    if (insertError?.code === '23505') ({ error: insertError } = await insert(crypto.randomUUID())) // 다른 계정이 쓰는 번호
+    if (insertError) throw insertError
+  }
 }
 
 // ── window.api 구현 ───────────────────────────────────────────────
@@ -648,6 +794,7 @@ export async function setupWebApi(): Promise<void> {
       pick: pickImage,
     },
 
+    anthologies: webAnthologies,
     db: {
       backup: async () => {
         await downloadBackup(await currentUserId())
@@ -657,7 +804,7 @@ export async function setupWebApi(): Promise<void> {
       restore: async (): Promise<{ success: boolean; error?: string }> => {
         const file = await pickFile('.json,application/json')
         if (!file) return { success: false, error: 'read-source' } // 취소
-        let backup: { items: Row[]; quotes: Row[] }
+        let backup: ReturnType<typeof readBackupFile>
         try { backup = readBackupFile(await file.text()) } catch { return { success: false, error: 'invalid-db' } }
         const userId = await currentUserId()
         // 되돌리기 전에 지금 기록을 파일로 내려받아 둠 — 잘못 고른 파일로 되돌려도 이 파일로 다시 돌아올 수 있게
@@ -670,6 +817,10 @@ export async function setupWebApi(): Promise<void> {
             if (maxId > anonLoad<number>(ANON.nextId, 0)) anonSave(ANON.nextId, maxId) // 새 기록 id가 겹치지 않게
           } else {
             await restoreCloudFromBackup(userId, backup.items, backup.quotes)
+          }
+          // 작품집이 든 백업이면 작품집도 (실패해도 작품·명대사 되돌리기는 이미 끝남)
+          if (backup.anthologies.length) {
+            try { await restoreAnthologiesFromBackup(userId, backup.anthologies) } catch (err) { reportProblem('anthology.restore', err) }
           }
           return { success: true }
         } catch (err) {

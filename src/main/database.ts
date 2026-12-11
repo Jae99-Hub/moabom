@@ -206,6 +206,20 @@ function bootstrapSchema(): void {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+    -- 작품집: 한 권 = 한 행. 담은 글은 사본(content, JSON)이라 items·quotes와 이어져 있지 않다
+    -- → 작품집을 고치거나 지워도 원래 감상·별점·명대사는 그대로. synced=1이면 클라우드에 한 번이라도 올라간 것
+    CREATE TABLE IF NOT EXISTS anthologies (
+      id TEXT PRIMARY KEY,
+      user_id TEXT,
+      title TEXT NOT NULL DEFAULT '',
+      content TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')),
+      is_dirty INTEGER NOT NULL DEFAULT 1,
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      deleted_at TEXT,
+      synced INTEGER NOT NULL DEFAULT 0
+    );
   `)
   // SQLite는 ADD COLUMN IF NOT EXISTS 미지원 → try/catch
   for (const sql of MIGRATIONS) {
@@ -217,6 +231,7 @@ function bootstrapSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_items_user ON items(user_id, is_deleted);
     CREATE INDEX IF NOT EXISTS idx_quotes_server_id ON quotes(server_id);
     CREATE INDEX IF NOT EXISTS idx_quotes_item_id ON quotes(item_id);
+    CREATE INDEX IF NOT EXISTS idx_anthologies_user ON anthologies(user_id, is_deleted);
   `)
   // 시간 형식 통일: 예전에 클라우드에서 받은 ISO('…T…+00:00')를 로컬 형식('YYYY-MM-DD HH:MM:SS.SSS', UTC)으로.
   // 형식이 섞이면 문자열 정렬(최신순)과 백업 지문(MAX(updated_at))이 틀어진다. 이미 통일된 행은 건드리지 않음.
@@ -279,6 +294,7 @@ export async function restoreFromFile(srcPath: string): Promise<{ success: boole
     db.run('UPDATE items SET is_dirty = CASE WHEN :uid IS NOT NULL AND user_id = :uid THEN 1 ELSE 0 END', mine)
     db.run(`UPDATE quotes SET is_dirty = CASE WHEN item_id IN
       (SELECT id FROM items WHERE :uid IS NOT NULL AND user_id = :uid) THEN 1 ELSE 0 END`, mine)
+    db.run('UPDATE anthologies SET is_dirty = CASE WHEN :uid IS NOT NULL AND user_id = :uid THEN 1 ELSE 0 END', mine)
     const bytes = Buffer.from(db.export())
     const tmpPath = dbPath + '.restoretmp'
     writeFileSync(tmpPath, bytes)          // 실패해도 dbPath는 아직 원본
@@ -397,7 +413,10 @@ function dataFingerprint(): string {
       (SELECT COALESCE(MAX(updated_at),'') FROM quotes) AS mq,
       (SELECT COUNT(*) FROM items)  AS ci,
       (SELECT COUNT(*) FROM quotes) AS cq`) as Record<string, unknown>
-    return `${r?.mi ?? ''}|${r?.mq ?? ''}|${r?.ci ?? ''}|${r?.cq ?? ''}`
+    const base = `${r?.mi ?? ''}|${r?.mq ?? ''}|${r?.ci ?? ''}|${r?.cq ?? ''}`
+    // 작품집이 있을 때만 덧붙인다 — 작품집을 쓰지 않는 사람은 지문이 예전과 같아 업데이트만으로 백업이 새로 생기지 않음
+    const a = queryOne(`SELECT COALESCE(MAX(updated_at),'') AS ma, COUNT(*) AS ca FROM anthologies`) as Record<string, unknown>
+    return Number(a?.ca ?? 0) > 0 ? `${a?.ma ?? ''}|${a?.ca}|${base}` : base
   } catch { return String(Date.now()) } // 실패 시 항상 다르게 → 백업 진행
 }
 
@@ -526,6 +545,11 @@ export function importOtherScopeItems(source: 'anon' | 'otherAccount'): { import
       db.run(`UPDATE quotes SET server_id = NULL, is_dirty = 1, updated_at = strftime('%Y-%m-%d %H:%M:%f','now') WHERE item_id IN (${inList})`)
       db.run(`UPDATE items  SET user_id = :uid, server_id = NULL, is_dirty = 1, updated_at = strftime('%Y-%m-%d %H:%M:%f','now') WHERE id IN (${inList})`, { ':uid': currentUserId })
       save()
+    }
+    // 로그인 없이 만든 작품집도 함께 이 계정으로 (다른 계정의 작품집은 그 계정 것이라 옮기지 않음)
+    if (source === 'anon') {
+      db.run(`UPDATE anthologies SET user_id = :uid, synced = 0, is_dirty = 1 WHERE user_id IS NULL AND is_deleted = 0`, { ':uid': currentUserId })
+      if (db.getRowsModified() > 0) save()
     }
     return { imported: ids.length, skipped: total - ids.length }
   }
@@ -822,6 +846,9 @@ export function purgeExpiredTrash(days = 15, onlyLocalOnly = false): void {
   db.run(`DELETE FROM items WHERE ${expired} ${itemScope}`, p)
   changed += db.getRowsModified()
   db.run(`DELETE FROM quotes WHERE ${expired} ${quoteScope}`, p)
+  changed += db.getRowsModified()
+  // 지운 작품집 (휴지통에 있는 것만 — is_deleted = 1). 클라우드에 올라간 적 없는 것은 시작할 때, 올린 것은 삭제 표시를 올린 뒤에
+  db.run(`DELETE FROM anthologies WHERE ${expired} ${onlyLocalOnly ? 'AND synced = 0' : 'AND is_dirty = 0 AND user_id IS :uid'}`, p)
   changed += db.getRowsModified()
   if (changed > 0) save()
 }
@@ -1150,6 +1177,129 @@ export function inlineLocalCovers(toDataUrl: (path: string) => string | null): n
   }
   if (n > 0) save()
   return n
+}
+
+// ── 작품집 ───────────────────────────────────────────────────────────
+// 화면이 보내는 한 권: { id, title, entries, created_at }. entries는 담은 글의 사본이라 그대로 JSON으로 둔다.
+// 여기 함수들은 anthologies 표만 읽고 쓴다 — items·quotes(원래 기록)에는 손대지 않는다.
+
+export interface AnthologyDoc {
+  id: string
+  title: string
+  entries: unknown[]
+  created_at: string
+  updated_at: string
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const nowTs = (): string => new Date().toISOString().replace('T', ' ').replace('Z', '')
+
+function parseEntries(content: unknown): unknown[] {
+  try {
+    const v = typeof content === 'string' ? JSON.parse(content) : content
+    const entries = (v as { entries?: unknown })?.entries
+    return Array.isArray(entries) ? entries : []
+  } catch { return [] }
+}
+
+function rowToAnthology(r: Record<string, unknown>): AnthologyDoc {
+  return {
+    id: String(r.id),
+    title: String(r.title ?? ''),
+    entries: parseEntries(r.content),
+    created_at: String(r.created_at ?? ''),
+    updated_at: String(r.updated_at ?? ''),
+  }
+}
+
+/** 지금 계정(로그인 없이면 계정 없는 것)의 작품집 — 최근 고친 순 */
+export function getAnthologies(): AnthologyDoc[] {
+  return queryAll(
+    'SELECT * FROM anthologies WHERE is_deleted = 0 AND user_id IS :uid ORDER BY updated_at DESC',
+    { ':uid': currentUserId }
+  ).map(rowToAnthology)
+}
+
+/** 한 권 저장 (없으면 새로). 지운 작품집·다른 계정의 작품집에는 쓰지 않고 false */
+export function saveAnthology(doc: { id: string; title: string; entries: unknown[]; created_at?: string }): boolean {
+  if (!UUID_RE.test(String(doc?.id ?? '')) || !Array.isArray(doc.entries)) return false
+  const content = JSON.stringify({ v: 1, entries: doc.entries })
+  const title = String(doc.title ?? '').slice(0, 200)
+  const ts = nowTs()
+  const cur = queryOne('SELECT user_id, is_deleted FROM anthologies WHERE id = :id', { ':id': doc.id })
+  if (cur) {
+    if ((cur.user_id ?? null) !== currentUserId || Number(cur.is_deleted) === 1) return false
+    db.run('UPDATE anthologies SET title = :t, content = :c, updated_at = :ua, is_dirty = 1 WHERE id = :id',
+      { ':t': title, ':c': content, ':ua': ts, ':id': doc.id })
+  } else {
+    db.run(`INSERT INTO anthologies (id, user_id, title, content, created_at, updated_at, is_dirty, is_deleted, synced)
+            VALUES (:id, :uid, :t, :c, :ca, :ua, 1, 0, 0)`,
+      { ':id': doc.id, ':uid': currentUserId, ':t': title, ':c': content, ':ca': toLocalTs(doc.created_at) || ts, ':ua': ts })
+  }
+  save()
+  return true
+}
+
+/** 작품집 한 권 지우기 — 휴지통 표시만 (15일 뒤 영구삭제). 지금 계정의 것만 */
+export function deleteAnthology(id: string): boolean {
+  const ts = nowTs()
+  db.run('UPDATE anthologies SET is_deleted = 1, deleted_at = :ts, updated_at = :ts, is_dirty = 1 WHERE id = :id AND user_id IS :uid AND is_deleted = 0',
+    { ':ts': ts, ':id': id, ':uid': currentUserId })
+  const n = db.getRowsModified()
+  if (n > 0) save()
+  return n > 0
+}
+
+/** 지운 작품집 되살리기 (지우기 바로 뒤 '되돌리기') */
+export function restoreAnthology(id: string): boolean {
+  db.run('UPDATE anthologies SET is_deleted = 0, deleted_at = NULL, updated_at = :ts, is_dirty = 1 WHERE id = :id AND user_id IS :uid AND is_deleted = 1',
+    { ':ts': nowTs(), ':id': id, ':uid': currentUserId })
+  const n = db.getRowsModified()
+  if (n > 0) save()
+  return n > 0
+}
+
+/** 올릴 작품집 (로그인한 계정의 것만) */
+export function getDirtyAnthologies(): Record<string, unknown>[] {
+  if (!currentUserId) return []
+  return queryAll('SELECT * FROM anthologies WHERE is_dirty = 1 AND user_id = :uid', { ':uid': currentUserId })
+    .map((r) => ({ ...r, entries: parseEntries(r.content), content: undefined }))
+}
+
+export function markAnthologySynced(id: string, seenUpdatedAt?: string): void {
+  db.run(`UPDATE anthologies SET synced = 1, is_dirty = ${CLEAR_DIRTY_IF_UNCHANGED} WHERE id = :id`,
+    { ':id': id, ':ua': seenUpdatedAt ?? null })
+  save()
+}
+
+/** 클라우드에서 받은 작품집 반영. 아직 올리지 않은 이 기기의 변경이 있거나 이 기기 것이 더 새로우면 그대로 둔다 */
+export function upsertAnthologiesFromCloud(rows: {
+  id: string; user_id: string; title?: string | null; content?: unknown; created_at?: string | null; updated_at?: string | null
+  is_deleted?: boolean | null; deleted_at?: string | null
+}[]): void {
+  let changed = false
+  for (const c of rows) {
+    if (!currentUserId || c.user_id !== currentUserId || !UUID_RE.test(String(c.id))) continue
+    const ua = toLocalTs(c.updated_at ?? c.created_at ?? '') || nowTs()
+    const content = JSON.stringify({ v: 1, entries: parseEntries(c.content) })
+    const del = c.is_deleted ? 1 : 0
+    const cur = queryOne('SELECT user_id, updated_at, is_dirty FROM anthologies WHERE id = :id', { ':id': c.id })
+    if (cur) {
+      if ((cur.user_id ?? null) !== currentUserId) continue
+      if (Number(cur.is_dirty) === 1 || parseDateMs(cur.updated_at as string) >= parseDateMs(ua)) continue
+      db.run(`UPDATE anthologies SET title = :t, content = :c, updated_at = :ua, is_deleted = :del, deleted_at = :da,
+              is_dirty = 0, synced = 1 WHERE id = :id`,
+        { ':t': String(c.title ?? ''), ':c': content, ':ua': ua, ':del': del, ':da': toLocalTs(c.deleted_at ?? null), ':id': c.id })
+    } else {
+      if (del) continue // 이 기기에 없던 작품집이 이미 지워짐 → 만들 필요 없음
+      db.run(`INSERT INTO anthologies (id, user_id, title, content, created_at, updated_at, is_dirty, is_deleted, synced)
+              VALUES (:id, :uid, :t, :c, :ca, :ua, 0, 0, 1)`,
+        { ':id': c.id, ':uid': currentUserId, ':t': String(c.title ?? ''), ':c': content,
+          ':ca': toLocalTs(c.created_at ?? '') || ua, ':ua': ua })
+    }
+    changed = true
+  }
+  if (changed) save()
 }
 
 // ── 설정 ─────────────────────────────────────────────────────────────

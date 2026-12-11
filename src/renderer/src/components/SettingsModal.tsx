@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useStorePick } from '../store/useStore'
+import { useAnthology } from '../store/useAnthology'
 import { confirmDialog, alertDialog, showToast } from '../store/dialogs'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
@@ -96,6 +97,10 @@ export default function SettingsModal() {
   const [busy, setBusy] = useState(false)
 
   const isElectron = !!window.updaterBridge
+
+  // 작품집 사용 (기본 켜짐 — 끄면 메뉴와 '작품집에 담기'가 사라짐, 만든 작품집은 남음)
+  const anthologyOn = useAnthology((s) => s.enabled)
+  const setAnthologyOn = useAnthology((s) => s.setEnabled)
 
   // 기록 범위 개수 + 자동 백업 목록·상태
   const loadData = (): void => {
@@ -482,6 +487,12 @@ export default function SettingsModal() {
                 <div className="st-segment" role="group" aria-label="화면 밝기">
                   <button className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => theme !== 'light' && toggleTheme()}>밝게</button>
                   <button className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => theme !== 'dark' && toggleTheme()}>어둡게</button>
+                </div>
+              </Row>
+              <Row label="작품집" desc={anthologyOn ? '감상과 문장을 골라 한 권으로 엮어요. 끄면 메뉴의 ‘작품집’과 ‘작품집에 담기’ 단추가 사라져요' : '켜면 메뉴에 ‘작품집’이 생겨요. 만들어 둔 작품집은 끄는 동안에도 그대로 있어요'}>
+                <div className="st-segment" role="group" aria-label="작품집 사용">
+                  <button className={!anthologyOn ? 'active' : ''} aria-pressed={!anthologyOn} onClick={() => setAnthologyOn(false)}>끄기</button>
+                  <button className={anthologyOn ? 'active' : ''} aria-pressed={anthologyOn} onClick={() => setAnthologyOn(true)}>켜기</button>
                 </div>
               </Row>
               {isElectron && (

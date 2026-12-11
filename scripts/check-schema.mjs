@@ -29,6 +29,11 @@ const QUOTE = {
   user_id: UID, item_id: 1, text: '문장', page_number: 12, episode_number: 3, note: '메모',
   created_at: NOW, updated_at: NOW, is_deleted: false, deleted_at: null,
 }
+const AID = '00000000-0000-4000-8000-0000000000a1'
+const ANTHOLOGY = {
+  id: AID, user_id: UID, title: '점검', content: { v: 1, entries: [] },
+  created_at: NOW, updated_at: NOW, is_deleted: false, deleted_at: null,
+}
 const TRASH = { is_deleted: true, deleted_at: NOW, updated_at: NOW }
 const ALIVE = { is_deleted: false, deleted_at: null, updated_at: NOW }
 const MERGED = { review: '감상', current_page: 120, rating: 3, read_date: '2026-10-24', status: 'done', overview: '줄거리', genre: '소설', cover_path: null, backdrop_path: null }
@@ -66,6 +71,15 @@ const CHECKS = [
   ['여러 작품 휴지통으로', 'PATCH', `items?user_id=eq.${UID}&id=in.(1,2)`, TRASH],
   ['작품 영구삭제', 'DELETE', `items?id=eq.1&user_id=eq.${UID}&is_deleted=eq.true`],
   ['작품의 명대사 영구삭제', 'DELETE', `quotes?item_id=eq.1&user_id=eq.${UID}`],
+  // 작품집 (작품집 표 — supabase/hardening.sql ④)
+  ['작품집 넣기 (웹)', 'POST', 'anthologies', ANTHOLOGY],
+  ['작품집 올리기 (데스크톱 동기화)', 'POST', 'anthologies?on_conflict=id', ANTHOLOGY],
+  ['작품집 고치기', 'PATCH', `anthologies?id=eq.${AID}&user_id=eq.${UID}&is_deleted=not.is.true&select=id`, { title: '점검', content: { v: 1, entries: [] }, updated_at: NOW }],
+  ['작품집 지우기', 'PATCH', `anthologies?id=eq.${AID}&user_id=eq.${UID}&is_deleted=not.is.true&select=id`, TRASH],
+  ['작품집 되살리기', 'PATCH', `anthologies?id=eq.${AID}&user_id=eq.${UID}&is_deleted=eq.true&select=id`, ALIVE],
+  ['작품집 목록 (웹)', 'GET', `anthologies?select=id,title,content,created_at,updated_at&user_id=eq.${UID}&is_deleted=not.is.true&order=updated_at.desc`],
+  ['바뀐 작품집 받기', 'GET', `anthologies?select=*&user_id=eq.${UID}&updated_at=gt.${q(NOW)}&order=id.asc&offset=0&limit=1000`],
+  ['15일 지난 작품집 비우기', 'DELETE', `anthologies?user_id=eq.${UID}&is_deleted=eq.true&deleted_at=lt.${q(NOW)}`],
   // 지우기 (해당 행 없음 → 0개)
   ['15일 지난 휴지통 비우기', 'DELETE', `items?user_id=eq.${UID}&is_deleted=eq.true&deleted_at=lt.${q(NOW)}`],
   ['15일 지난 명대사 비우기', 'DELETE', `quotes?user_id=eq.${UID}&is_deleted=eq.true&deleted_at=lt.${q(NOW)}`],

@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react'
 import { useStorePick } from '../store/useStore'
+import { useAnthology } from '../store/useAnthology'
 import { Item, ItemType } from '../types'
 import { TYPE_COLOR } from '../constants/itemMeta'
+import { buildForest, sortedNodes as sorted, type GenreNode } from '../utils/genreTree'
 
 const TYPES: { value: ItemType; label: string; color: string }[] = [
   { value: 'book',  label: '도서',   color: TYPE_COLOR.book },
@@ -9,38 +11,6 @@ const TYPES: { value: ItemType; label: string; color: string }[] = [
   { value: 'drama', label: '드라마', color: TYPE_COLOR.drama },
   { value: 'documentary', label: '다큐', color: TYPE_COLOR.documentary }
 ]
-
-type GenreNode = {
-  itemIds: Set<number>
-  path: string
-  children: Map<string, GenreNode>
-}
-
-function buildForest(items: Item[], itemType: string): Map<string, GenreNode> {
-  const forest = new Map<string, GenreNode>()
-  items
-    .filter((item) => item.item_type === itemType && item.genre)
-    .forEach((item) => {
-      const paths = item.genre!
-        .split(',')
-        .map((p) => p.trim().split('>').map((s) => s.trim()).filter(Boolean))
-      paths.forEach((path) => {
-        let cur = forest
-        let fullPath = ''
-        path.forEach((seg, i) => {
-          fullPath = i === 0 ? seg : `${fullPath}>${seg}`
-          if (!cur.has(seg)) cur.set(seg, { itemIds: new Set(), path: fullPath, children: new Map() })
-          cur.get(seg)!.itemIds.add(item.id)
-          cur = cur.get(seg)!.children
-        })
-      })
-    })
-  return forest
-}
-
-function sorted(map: Map<string, GenreNode>): [string, GenreNode][] {
-  return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b, 'ko'))
-}
 
 // 장르 나무 — 단계마다 들여 쓰고 세로 안내선을 그어(.sidebar-genre-group / -children) 종류 아래에 있는 것이 보이게.
 // 예전엔 장르 줄이 종류 줄과 같은 크기·굵기로 보여서 '드라마 > 한국 > 드라마'가 모두 같은 단계처럼 보였음
@@ -102,6 +72,10 @@ export default function Sidebar() {
   const { itemList, filters, setFilter, isSidebarOpen, closeSidebar, openSettings, openStats, openTrash } =
     useStorePick('itemList', 'filters', 'setFilter', 'isSidebarOpen', 'closeSidebar', 'openSettings', 'openStats', 'openTrash')
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['book', 'movie', 'drama', 'documentary']))
+  // 작품집 (설정에서 켠 사람에게만 — 꺼져 있으면 아래 값은 모두 false·0이라 화면이 지금과 같다)
+  const anthologyOn = useAnthology((s) => s.enabled)
+  const inAnthology = useAnthology((s) => s.enabled && s.view !== 'library')
+  const anthologyCount = useAnthology((s) => s.anthologies.length)
 
   const forests = useMemo(() => ({
     book:  buildForest(itemList, 'book'),
@@ -135,7 +109,7 @@ export default function Sidebar() {
 
   // 이미 보고 있는 종류를 한 번 더 누르면 전체로 — 위쪽 개수 칸과 아래 목록의 종류 줄이 똑같이 동작
   // (예전엔 목록의 종류 줄은 다시 눌러도 그대로라서 '전체로 안 돌아간다'고 느껴짐)
-  const isTypeOnly = (type: ItemType) => filters.type === type && filters.genre === 'all'
+  const isTypeOnly = (type: ItemType) => !inAnthology && filters.type === type && filters.genre === 'all'
   const toggleType = (type: ItemType) => handleSelectType(isTypeOnly(type) ? 'all' : type)
 
   const bookCount = itemList.filter((m) => m.item_type === 'book').length
@@ -179,7 +153,7 @@ export default function Sidebar() {
 
       {/* 전체 */}
       <button
-        className={`sidebar-nav-item${filters.type === 'all' ? ' active' : ''}`}
+        className={`sidebar-nav-item${filters.type === 'all' && !inAnthology ? ' active' : ''}`}
         onClick={() => handleSelectType('all')}
       >
         <span className="sidebar-type-icon">
@@ -270,7 +244,7 @@ export default function Sidebar() {
                 <GenreNodes
                   nodes={forest} type={t.value}
                   expanded={expanded} onToggle={toggle} onSelect={selectGenre}
-                  activeGenre={filters.genre} activeType={filters.type}
+                  activeGenre={filters.genre} activeType={inAnthology ? '' : filters.type}
                 />
               </div>
             )}
@@ -280,6 +254,22 @@ export default function Sidebar() {
 
       {/* 통계 + 설정 버튼 (데스크탑 + 모바일 공통) */}
       <div className="sidebar-footer">
+        {anthologyOn && (
+          <button
+            className={`sidebar-nav-item${inAnthology ? ' active' : ''}`}
+            onClick={() => { useAnthology.getState().openList(); closeSidebar() }}
+            aria-current={inAnthology ? 'page' : undefined}
+          >
+            <span className="sidebar-type-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" />
+                <path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" />
+              </svg>
+            </span>
+            작품집
+            {anthologyCount > 0 && <span className="nav-count">{anthologyCount}</span>}
+          </button>
+        )}
         <button className="sidebar-nav-item" onClick={() => { openStats(); closeSidebar() }}>
           <span className="sidebar-type-icon">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

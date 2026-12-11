@@ -1,5 +1,5 @@
 import { IpcMain, dialog, BrowserWindow, shell, nativeImage } from 'electron'
-import { copyFileSync, mkdirSync, existsSync } from 'fs'
+import { copyFileSync, mkdirSync, existsSync, writeFileSync } from 'fs'
 import { join, relative, isAbsolute } from 'path'
 import { app } from 'electron'
 import {
@@ -14,6 +14,8 @@ import {
   getDbPath, restoreFromFile, flushSave, inlineLocalCovers,
   runAutoBackup, listAutoBackups, getAutoBackupDir, setAutoBackupDir,
   getOtherScopeInfo, importOtherScopeItems,
+  getAnthologies, saveAnthology, deleteAnthology, restoreAnthology,
+  getDirtyAnthologies, markAnthologySynced, upsertAnthologiesFromCloud,
   ItemRow, QuoteRow
 } from './database'
 import { searchTmdb } from './tmdb'
@@ -164,4 +166,47 @@ export function registerIpcHandlers(ipcMain: IpcMain): void {
   // ── orphan 복구 핸들러 ────────────────────────────────────────────
   ipcMain.handle('items:scopeInfo', () => getOtherScopeInfo())
   ipcMain.handle('items:importOtherScope', (_, source: 'anon' | 'otherAccount') => importOtherScopeItems(source))
+
+  // ── 작품집 ────────────────────────────────────────────────────────
+  // anthologies 표만 읽고 쓴다 (원래 기록 items·quotes는 건드리지 않음)
+  ipcMain.handle('anthologies:list', () => getAnthologies())
+  ipcMain.handle('anthologies:save', (_, doc: Parameters<typeof saveAnthology>[0]) => saveAnthology(doc))
+  ipcMain.handle('anthologies:remove', (_, id: string) => deleteAnthology(String(id)))
+  ipcMain.handle('anthologies:restore', (_, id: string) => restoreAnthology(String(id)))
+  ipcMain.handle('sync:getDirtyAnthologies', () => getDirtyAnthologies())
+  ipcMain.handle('sync:markAnthologySynced', (_, id: string, seenUpdatedAt?: string) => markAnthologySynced(String(id), seenUpdatedAt))
+  ipcMain.handle('sync:upsertAnthologiesFromCloud', (_, rows: Parameters<typeof upsertAnthologiesFromCloud>[0]) =>
+    upsertAnthologiesFromCloud(Array.isArray(rows) ? rows : []))
+  // 작품집은 따로 기준 시각을 둔다 — 작품집을 나중에 켠 기기도 처음엔 전부 받아 오게
+  ipcMain.handle('sync:getAnthologySyncAt', (_, userId: string) => getSetting('anthology_sync_at_' + String(userId ?? '')))
+  ipcMain.handle('sync:setAnthologySyncAt', (_, ts: string, userId: string) => setSetting('anthology_sync_at_' + String(userId ?? ''), String(ts ?? '')))
+
+  // PDF로 저장 — 화면이 인쇄용 지면(A5)을 그려 둔 상태에서 부른다. 인쇄 모양(@media print)만 PDF로 찍힌다
+  ipcMain.handle('anthologies:savePdf', async (event, title: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return { success: false }
+    let data: Buffer
+    try {
+      data = await win.webContents.printToPDF({
+        printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      })
+    } catch { return { success: false, error: 'print-failed' } }
+    const name = String(title ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '작품집'
+    const r = await dialog.showSaveDialog(win, {
+      title: 'PDF로 저장',
+      defaultPath: join(app.getPath('documents'), `${name}.pdf`),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    })
+    if (r.canceled || !r.filePath) return { success: false, canceled: true }
+    try { writeFileSync(r.filePath, data) } catch { return { success: false, error: 'write-failed' } }
+    lastPdfPath = r.filePath
+    return { success: true, path: r.filePath }
+  })
+  // 방금 저장한 PDF만 연다 (화면이 경로를 정하지 못하게)
+  ipcMain.handle('anthologies:openLastPdf', async () => {
+    if (!lastPdfPath) return false
+    return (await shell.openPath(lastPdfPath)) === ''
+  })
 }
+
+let lastPdfPath = ''

@@ -8,7 +8,46 @@ import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { statusPatch } from '../utils/itemRules'
 import { reportProblem } from '../utils/report'
-import { josa } from '../utils/korean'
+import { josa, shortTitle } from '../utils/korean'
+import { useAnthology } from '../store/useAnthology'
+import { displayTitle, isSameWork } from '../utils/anthology'
+
+/** '작품집에 담기' — 작품집 사용이 켜져 있을 때만 그린다(기본 켜짐). 누르면 담을 글과 작품집을 고르는 창이 열린다 */
+function AnthologyAdd({ item }: { item: Item }) {
+  const anthologies = useAnthology((s) => s.anthologies)
+  const selectItem = useStore((s) => s.selectItem)
+  const containing = useMemo(
+    () => anthologies.filter((a) => a.entries.some((e) => isSameWork(e, item))),
+    [anthologies, item]
+  )
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+      <button
+        className="btn-secondary btn-compact"
+        style={{ height: 32, padding: '0 14px', fontSize: 12.5 }}
+        onClick={() => useAnthology.getState().openPicker({ itemId: item.id })}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" /><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" />
+        </svg>
+        작품집에 담기
+      </button>
+      {containing.slice(0, 2).map((a) => (
+        <button
+          key={a.id}
+          className="btn-text"
+          onClick={() => {
+            const entry = a.entries.find((e) => isSameWork(e, item))
+            selectItem(null)
+            useAnthology.getState().openEditor(a.id, entry?.id)
+          }}
+        >
+          ‘{shortTitle(displayTitle(a.title), 14)}’에 담겨 있어요 · 열기
+        </button>
+      ))}
+    </div>
+  )
+}
 
 function ProgressBar({ current, total }: { current: number; total: number }) {
   if (!total || total <= 0) return null
@@ -26,7 +65,8 @@ function ProgressBar({ current, total }: { current: number; total: number }) {
   )
 }
 
-function QuotesList({ itemId, itemType }: { itemId: number; itemType: string }) {
+function QuotesList({ itemId, itemType, after }: { itemId: number; itemType: string; after?: React.ReactNode }) {
+  const anthologyOn = useAnthology((s) => s.enabled)
   const [quotes, setQuotes] = useState<Quote[]>([])
   const [failed, setFailed] = useState(false)
   const { openQuotesModal, quotesVersion } = useStorePick('openQuotesModal', 'quotesVersion')
@@ -50,25 +90,45 @@ function QuotesList({ itemId, itemType }: { itemId: number; itemType: string }) 
       ) : quotes.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text-muted)', fontStyle: 'italic' }}>기록한 {label}{itemType === 'book' ? '이' : '가'} 없어요</div>
       ) : (
-        quotes.slice(0, 3).map((q) => (
-          <div key={q.id} className="quote-item">
-            <div className="quote-item-text">"{q.text}"</div>
-            {(q.page_number || q.episode_number || q.note) && (
-              <div className="quote-item-meta">
-                {q.page_number ? `p.${q.page_number}` : ''}
-                {q.episode_number ? `${q.episode_number}화` : ''}
-                {(q.page_number || q.episode_number) && q.note ? ' · ' : ''}
-                {q.note}
-              </div>
-            )}
-          </div>
-        ))
+        quotes.slice(0, 3).map((q) => {
+          const body = (
+            <>
+              <div className="quote-item-text">"{q.text}"</div>
+              {(q.page_number || q.episode_number || q.note) && (
+                <div className="quote-item-meta">
+                  {q.page_number ? `p.${q.page_number}` : ''}
+                  {q.episode_number ? `${q.episode_number}화` : ''}
+                  {(q.page_number || q.episode_number) && q.note ? ' · ' : ''}
+                  {q.note}
+                </div>
+              )}
+            </>
+          )
+          // 작품집이 켜져 있을 때만: 이 문장만 골라 담는 버튼
+          return anthologyOn ? (
+            <div key={q.id} className="quote-item" style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>{body}</div>
+              <button
+                className="btn-text"
+                style={{ flexShrink: 0, margin: '-2px -6px 0 0' }}
+                onClick={() => useAnthology.getState().openPicker({ itemId, quoteId: q.id })}
+                aria-label={`이 ${label} 작품집에 담기`}
+                title="작품집에 담기"
+              >
+                담기
+              </button>
+            </div>
+          ) : (
+            <div key={q.id} className="quote-item">{body}</div>
+          )
+        })
       )}
       {quotes.length > 3 && (
         <button className="btn-text" style={{ marginTop: 4 }} onClick={openQuotesModal}>
           +{quotes.length - 3}개 더 보기
         </button>
       )}
+      {quotes.length > 0 && after}
     </div>
   )
 }
@@ -80,6 +140,7 @@ function DetailContent({ item }: { item: Item }) {
   const [overviewOpen, setOverviewOpen] = useState(false)
   const [coverFailed, setCoverFailed] = useState(false)
   useEffect(() => setCoverFailed(false), [item.cover_path]) // 표지를 바꾸면 다시 시도
+  const anthologyOn = useAnthology((s) => s.enabled) // 기본 켜짐 — 설정에서 끄면 아래 '작품집에 담기'는 그려지지 않는다
   // 열리면 포커스를 상세창 안으로 — 키 입력이 뒤의 카드로 가지 않고, 스페이스로 내용을 스크롤.
   // Tab은 창 안에서만 돈다. 닫힐 때 포커스는 DetailModal이 그 작품 카드로 돌려준다.
   const rootRef = useRef<HTMLDivElement>(null)
@@ -277,10 +338,14 @@ function DetailContent({ item }: { item: Item }) {
           <div className="detail-section">
             <div className="detail-section-title"><span>{isBook ? '독후감' : '감상평'}</span></div>
             <div className="detail-review">{item.review}</div>
+            {anthologyOn && <AnthologyAdd item={item} />}
           </div>
         )}
 
-        <QuotesList itemId={item.id} itemType={item.item_type} />
+        <QuotesList
+          itemId={item.id} itemType={item.item_type}
+          after={anthologyOn && !item.review ? <AnthologyAdd item={item} /> : undefined}
+        />
       </div>
 
       {/* 하단 액션 */}

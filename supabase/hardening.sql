@@ -35,3 +35,35 @@ drop trigger if exists moabom_touch_quotes on public.quotes;
 create trigger moabom_touch_quotes
   before insert or update on public.quotes
   for each row execute function public.moabom_touch_updated_at();
+
+-- ④ 작품집 표 (작품집 기능을 정식으로 내보내기 전에 한 번 실행)
+--    한 권 = 한 행. 담은 글은 사본(content)이라 items·quotes와 이어져 있지 않다 → 작품집을 지워도 원래 기록은 그대로.
+--    이 표가 없으면 작품집을 켠 사람의 작품집 저장·동기화만 실패한다 (작품집을 쓰지 않는 사람은 영향 없음).
+create table if not exists public.anthologies (
+  id uuid primary key,
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  title text not null default '',
+  content jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  is_deleted boolean not null default false,
+  deleted_at timestamptz
+);
+create index if not exists anthologies_user_updated on public.anthologies (user_id, updated_at);
+
+alter table public.anthologies enable row level security;
+-- 자기 작품집만 보고 쓴다 (다른 표와 같은 조건)
+drop policy if exists "anthologies_select_own" on public.anthologies;
+create policy "anthologies_select_own" on public.anthologies for select using (auth.uid() = user_id);
+drop policy if exists "anthologies_insert_own" on public.anthologies;
+create policy "anthologies_insert_own" on public.anthologies for insert with check (auth.uid() = user_id);
+drop policy if exists "anthologies_update_own" on public.anthologies;
+create policy "anthologies_update_own" on public.anthologies for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- 영구삭제는 휴지통 표시가 된 것만
+drop policy if exists "anthologies_delete_own_trashed" on public.anthologies;
+create policy "anthologies_delete_own_trashed" on public.anthologies for delete using (auth.uid() = user_id and is_deleted);
+
+drop trigger if exists moabom_touch_anthologies on public.anthologies;
+create trigger moabom_touch_anthologies
+  before insert or update on public.anthologies
+  for each row execute function public.moabom_touch_updated_at();

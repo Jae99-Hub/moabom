@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react'
+import React, { lazy, Suspense, useEffect } from 'react'
 import { useStorePick } from './store/useStore'
+import { useAnthology } from './store/useAnthology'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
 import FilterBar from './components/FilterBar'
@@ -17,17 +18,30 @@ import TrashModal from './components/TrashModal'
 import OnboardingTour from './components/OnboardingTour'
 import DialogHost from './components/DialogHost'
 
+// 작품집은 '작품집 사용'이 켜져 있을 때만 (기본 켜짐) — 끈 사람은 화면 코드를 불러오지도 않는다
+const AnthologyScreen = lazy(() => import('./components/anthology/AnthologyScreen'))
+const AddToAnthologyModal = lazy(() => import('./components/anthology/AddToAnthologyModal'))
+
 export default function App() {
   const { fetchAll, theme, openTour } = useStorePick('fetchAll', 'theme', 'openTour')
+  const anthologyOn = useAnthology((s) => s.enabled)
+  const showAnthology = useAnthology((s) => s.enabled && s.view !== 'library')
 
   // 테마는 변경될 때마다 즉시 반영
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 
+  // 작품집을 켠 사람은 화면 코드를 미리 받아 둔다 — 처음 열 때 빈 화면이 잠깐 비치지 않게
+  useEffect(() => {
+    if (anthologyOn) void import('./components/anthology/AnthologyScreen').catch(() => { /* 열 때 다시 시도 */ })
+  }, [anthologyOn])
+
   // 앱 마운트 시 데이터 로드
   useEffect(() => {
     fetchAll()
+    // 작품집: 켠 사람만 불러온다. App은 계정이 바뀔 때마다 새로 그려지므로 그 계정의 작품집으로 처음부터
+    void useAnthology.getState().load({ fresh: true })
   }, [])
 
   // 첫 실행 시 사용법 투어 자동 시작 (레이아웃 안정화 후)
@@ -47,15 +61,22 @@ export default function App() {
           <Sidebar />
           <div className="content-wrapper">
             <div className="main-content">
-              <FilterBar />
-              <ItemGrid />
-              <SelectionBar />
+              {showAnthology ? (
+                <Suspense fallback={null}><AnthologyScreen /></Suspense>
+              ) : (
+                <>
+                  <FilterBar />
+                  <ItemGrid />
+                  <SelectionBar />
+                </>
+              )}
             </div>
           </div>
         </div>
         <DetailModal />
         <AddItemModal />
         <QuotesModal />
+        {anthologyOn && <Suspense fallback={null}><AddToAnthologyModal /></Suspense>}
         <SettingsModal />
         <UpdaterToast />
         <SyncConflictModal />

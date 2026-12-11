@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabaseClient'
 import { reportProblem } from '../utils/report'
+import { anthologyOn } from '../utils/anthologySetting'
 import {
   CloudRow, normalizeTitle, isExactMatch, isSimilarMatch, conflictReason, mergeItemFields, buildItemPayload, ALIVE, toIso,
 } from './syncMatch'
@@ -290,6 +291,51 @@ async function pullCloudQuotes(userId: string, since: string): Promise<void> {
   await applyInChunks(rows, (chunk) => window.api.sync.upsertQuotesFromCloud(chunk))
 }
 
+// ── 작품집 (데스크톱) ─────────────────────────────────────────────────
+// 작품집은 한 권이 한 행(번호는 UUID)이라 같은 작품 찾기·합치기가 없다. 이 기기에서 고친 것을 올리고, 바뀐 것을 받는다.
+// 작품집을 끈 기기는 남은 변경만 올리고 받지는 않는다 → 그 기기의 동기화는 예전과 똑같다.
+
+async function syncAnthologies(userId: string, cursor: string): Promise<void> {
+  const s = window.api.sync
+  if (!s.getDirtyAnthologies || !s.markAnthologySynced || !s.upsertAnthologiesFromCloud || !s.getAnthologySyncAt || !s.setAnthologySyncAt) return
+  const dirty = await s.getDirtyAnthologies()
+  if (!anthologyOn() && dirty.length === 0) return
+
+  for (const a of dirty) {
+    const seen = String(a.updated_at ?? '')
+    // 올린 적 없이 지운 작품집 → 클라우드에 남길 것이 없다 (이 기기 휴지통에만 두었다가 15일 뒤 정리)
+    if (Number(a.is_deleted) === 1 && Number(a.synced) !== 1) { await s.markAnthologySynced(String(a.id), seen); continue }
+    const { error } = await supabase.from('anthologies').upsert({
+      id: a.id,
+      user_id: userId,
+      title: String(a.title ?? ''),
+      content: { v: 1, entries: Array.isArray(a.entries) ? a.entries : [] },
+      created_at: toIso(a.created_at as string) ?? new Date().toISOString(),
+      updated_at: new Date().toISOString(), // 올린 시각 기준 (증분 받기 누락 방지)
+      is_deleted: Number(a.is_deleted) === 1,
+      deleted_at: Number(a.is_deleted) === 1 ? toIso(a.deleted_at as string) ?? new Date().toISOString() : null,
+    }, { onConflict: 'id' })
+    if (error) { pushFailed('anthologies.push', error); continue } // dirty 유지 → 다음 동기화에서 다시
+    await s.markAnthologySynced(String(a.id), seen)
+  }
+  if (!anthologyOn()) return // 꺼 둔 기기: 남아 있던 변경만 올리고 받지는 않는다
+
+  await assertSameUser(userId)
+  const since = await s.getAnthologySyncAt(userId)
+  const rows: CloudRow[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = supabase.from('anthologies').select('*').eq('user_id', userId)
+    if (since) query = query.gt('updated_at', since)
+    const { data, error } = await query.order('id', { ascending: true }).range(from, from + PAGE_SIZE - 1)
+    if (error) { pushFailed('anthologies.pull', error); return } // 기준 시각을 넘기지 않음 → 다음에 다시 받음
+    rows.push(...(data ?? []))
+    if (!data || data.length < PAGE_SIZE) break
+  }
+  await applyInChunks(rows, (chunk) => s.upsertAnthologiesFromCloud!(chunk))
+  await assertSameUser(userId)
+  await s.setAnthologySyncAt(cursor, userId)
+}
+
 // ── 휴지통 만료 정리 (15일 경과분 영구삭제) ──────────────────────────
 const TRASH_RETENTION_DAYS = 15
 const PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000 // 동기화마다 하지 않고 6시간에 한 번
@@ -302,6 +348,8 @@ async function purgeExpiredTrash(userId: string): Promise<void> {
   // 클라우드: 만료된 휴지통 영구삭제 (명문장 먼저 → 아이템)
   await supabase.from('quotes').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
   await supabase.from('items').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
+  // 지운 작품집 (휴지통 표시된 것만) — 작품집을 쓰는 기기만 요청한다
+  if (anthologyOn()) await supabase.from('anthologies').delete().eq('user_id', userId).eq('is_deleted', true).lt('deleted_at', cutoff)
   // 로컬: 만료된 휴지통 영구삭제
   await window.api.trash.purgeExpired(TRASH_RETENTION_DAYS)
 }
@@ -368,6 +416,7 @@ async function syncOnce(onStatus?: (status: SyncStatus) => void): Promise<SyncRe
     const since = await window.api.sync.getLastSyncAt(user.id)
     await pullCloudItems(user.id, since)
     await pullCloudQuotes(user.id, since)
+    await syncAnthologies(user.id, nextSyncCursor)
     await purgeExpiredTrash(user.id)
     await assertSameUser(user.id)
     await window.api.sync.setLastSyncAt(nextSyncCursor, user.id)
