@@ -1,15 +1,15 @@
 /* 새 화면(시안 I) — <html data-look="bookshop">일 때 (기본). 설정에서 '예전 화면'을 고르면 이 값이 빠져 예전 화면 그대로.
    틀: 왼쪽 메뉴(종류 › 갈래 나무) + 위 한 줄(제목·상태·정렬·찾기·표지|일기)
-   옷: 흰 바탕, 살구색 띠, 초록 단추, 명조 제목(Gowun Batang), 본문 Gowun Dodum, 선반 위 표지
-   글꼴: 앱에 함께 담는다(styles/fonts.css). 없으면 맑은 고딕·바탕으로 보인다. */
+   옷: 흰 바탕, 살구색 띠, 초록 단추, 글꼴은 제목·본문 모두 마루 부리(끝이 둥근 명조, styles/fonts.css), 선반 위 표지
+   글꼴 파일은 앱에 함께 담는다(fonts/maruburi). 읽지 못하면 본명조·나눔명조·바탕 순으로 대신 보인다. */
 
 html[data-look='bookshop'] {
   --s-ink: #2a2422; --s-soft: #6b5d56; --s-line: #eaded6;
   --s-peach: #fde6dc; --s-peach-d: #f6cdbb; --s-green: #1d5b4a; --s-green-d: #15463a; --s-on-green: #fff;
   --s-mint: #eef5f2; --s-star: #a3541a; --s-side: #fcf8f5; --s-sand: #f6efea; --s-paper: #fff; --s-bg: #fff;
   --s-shadow: rgba(80, 40, 20, 0.5);
-  --s-serif: 'Gowun Batang', 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif;
-  --s-sans: 'Gowun Dodum', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --s-serif: 'MaruBuri', 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif;
+  --s-sans: 'MaruBuri', 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif;
   --s-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-look='bookshop'][data-theme='dark'] {
