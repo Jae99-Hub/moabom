@@ -7,6 +7,7 @@ import { confirmDialog, showToast } from '../../store/dialogs'
 import { TYPE_LABEL, quoteWord } from '../../constants/itemMeta'
 import { josa, shortTitle } from '../../utils/korean'
 import { dayLabel, displayTitle, findSourceItem, hasContent, quoteSource } from '../../utils/anthology'
+import { isNewLook } from '../../utils/look'
 import { reportProblem } from '../../utils/report'
 import AnthologyPrint, { waitForPrintLayout } from './AnthologyPrint'
 import AnthologyPreview, { PreviewMode } from './AnthologyPreview'
@@ -210,6 +211,8 @@ export default function AnthologyEditor({ anthology, narrow }: { anthology: Anth
   const itemList = useStore((s) => s.itemList)
 
   const [pane, setPane] = useState<'edit' | 'preview'>(() => useAnthology.getState().startPane)
+  // 새 화면: 좁은 화면에서 읽는 동안 조작 줄을 줄인다
+  const calmRead = narrow && isNewLook()
   const [solo, setSolo] = useState(false)
   const [mode, setMode] = useState<PreviewMode>(narrow ? 'read' : 'print')
   const modeChosen = useRef(false)
@@ -335,9 +338,13 @@ export default function AnthologyEditor({ anthology, narrow }: { anthology: Anth
             <button className={pane === 'preview' ? 'active' : ''} aria-pressed={pane === 'preview'} onClick={() => setPane('preview')}>미리보기</button>
           </div>
         )}
-        <span className={`ab-save${saveState === 'saving' ? ' saving' : saveState === 'error' ? ' error' : ''}`} role="status">
-          {saveState === 'saving' ? '저장 중…' : saveState === 'error' ? '저장하지 못함 · 다시 시도 중' : '저장됨'}
-        </span>
+        {calmRead && pane === 'preview' ? (
+          <button className="st-btn small ab-top-pdf" onClick={() => { void savePdf() }} disabled={!canPdf || pdfBusy} aria-busy={pdfBusy}>{pdfLabel}</button>
+        ) : (
+          <span className={`ab-save${saveState === 'saving' ? ' saving' : saveState === 'error' ? ' error' : ''}`} role="status">
+            {saveState === 'saving' ? '저장 중…' : saveState === 'error' ? '저장하지 못함 · 다시 시도 중' : '저장됨'}
+          </span>
+        )}
         {!narrow && (
           <button className="st-btn" onClick={() => setSolo((v) => !v)} aria-pressed={solo}>
             {solo ? '편집과 나란히' : '지면만 크게'}
@@ -412,11 +419,21 @@ export default function AnthologyEditor({ anthology, narrow }: { anthology: Anth
               <button className="btn-primary" onClick={() => { void savePdf() }} disabled={!canPdf || pdfBusy} aria-busy={pdfBusy}>{pdfLabel}</button>
             </div>
           )}
-          <AnthologyPreview anthology={anthology} mode={mode} focusEntryId={focusEntryId} onTotalPages={setTotalPages} />
+          <AnthologyPreview
+            anthology={anthology} mode={mode} focusEntryId={focusEntryId} onTotalPages={setTotalPages}
+            end={calmRead ? (
+              <div className="ab-read-end">
+                <button className="btn-text" onClick={() => chooseMode(mode === 'read' ? 'print' : 'read')}>
+                  {mode === 'read' ? '인쇄 모양으로 보기' : '읽기 화면으로 보기'}
+                </button>
+                <button className="btn-primary" onClick={() => { void savePdf() }} disabled={pdfBusy} aria-busy={pdfBusy}>{pdfLabel}</button>
+              </div>
+            ) : undefined}
+          />
         </section>
       </div>
 
-      {narrow && (
+      {narrow && !(calmRead && pane === 'preview') && (
         <div className="ab-bottom">
           {pane === 'edit' ? (
             <button className="btn-primary" onClick={addWork}><PlusIcon />{anthology.entries.length === 0 ? '내 기록 고르기' : '작품 추가'}</button>

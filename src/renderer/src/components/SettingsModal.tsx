@@ -7,6 +7,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap'
 import { startGoogleSignIn, signOutHere } from '../api/auth'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
+import { setLook, useLook } from '../utils/look'
 
 const isWebEnv =
   typeof import.meta.env.VITE_SUPABASE_URL === 'string' &&
@@ -100,6 +101,8 @@ export default function SettingsModal() {
 
   // 작품집 사용 (기본 켜짐 — 끄면 메뉴와 '작품집에 담기'가 사라짐, 만든 작품집은 남음)
   const anthologyOn = useAnthology((s) => s.enabled)
+  // 화면 모양 (새 화면이 기본, 이 기기에만 저장)
+  const look = useLook()
   const setAnthologyOn = useAnthology((s) => s.setEnabled)
 
   // 기록 범위 개수 + 자동 백업 목록·상태
@@ -487,6 +490,12 @@ export default function SettingsModal() {
                 <div className="st-segment" role="group" aria-label="화면 밝기">
                   <button className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => theme !== 'light' && toggleTheme()}>밝게</button>
                   <button className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => theme !== 'dark' && toggleTheme()}>어둡게</button>
+                </div>
+              </Row>
+              <Row label="모양" desc={look === 'bookshop' ? '왼쪽에 종류와 갈래, 가운데에 표지 선반이 있는 새 화면이에요' : '예전 화면이에요. 새 화면으로 바꿔도 기록은 그대로예요'}>
+                <div className="st-segment" role="group" aria-label="화면 모양">
+                  <button className={look === 'bookshop' ? 'active' : ''} aria-pressed={look === 'bookshop'} onClick={() => setLook('bookshop')}>새 화면</button>
+                  <button className={look === 'current' ? 'active' : ''} aria-pressed={look === 'current'} onClick={() => setLook('current')}>예전 화면</button>
                 </div>
               </Row>
               <Row label="작품집" desc={anthologyOn ? '감상과 문장을 골라 한 권으로 엮어요. 끄면 메뉴의 ‘작품집’과 ‘작품집에 담기’ 단추가 사라져요' : '켜면 메뉴에 ‘작품집’이 생겨요. 만들어 둔 작품집은 끄는 동안에도 그대로 있어요'}>

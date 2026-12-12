@@ -17,6 +17,8 @@ import StatsModal from './components/StatsModal'
 import TrashModal from './components/TrashModal'
 import OnboardingTour from './components/OnboardingTour'
 import DialogHost from './components/DialogHost'
+import ShopShell from './components/shop/ShopShell'
+import { useLook } from './utils/look'
 
 // 작품집은 '작품집 사용'이 켜져 있을 때만 (기본 켜짐) — 끈 사람은 화면 코드를 불러오지도 않는다
 const AnthologyScreen = lazy(() => import('./components/anthology/AnthologyScreen'))
@@ -26,6 +28,8 @@ export default function App() {
   const { fetchAll, theme, openTour } = useStorePick('fetchAll', 'theme', 'openTour')
   const anthologyOn = useAnthology((s) => s.enabled)
   const showAnthology = useAnthology((s) => s.enabled && s.view !== 'library')
+  // 새 화면(시안 I)이 기본. 설정에서 '예전 화면'을 고른 사람만 예전 틀
+  const shop = useLook() === 'bookshop'
 
   // 테마는 변경될 때마다 즉시 반영
   useEffect(() => {
@@ -55,7 +59,8 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="app">
+      <div className={`app${shop ? ' shop-app' : ''}`}>
+        {shop ? <ShopShell /> : <>
         <Header />
         <div className="app-body">
           <Sidebar />
@@ -73,6 +78,7 @@ export default function App() {
             </div>
           </div>
         </div>
+        </>}
         <DetailModal />
         <AddItemModal />
         <QuotesModal />

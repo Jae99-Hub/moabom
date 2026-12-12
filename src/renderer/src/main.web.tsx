@@ -9,6 +9,7 @@ import AuthScreen from './components/AuthScreen'
 import DialogHost from './components/DialogHost'
 import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
+import { applySavedLook } from './utils/look'
 
 // 화면 오류만 보고 (성능 추적·화면 녹화 없음, 개발 중엔 보내지 않음).
 // 주소의 검색어·로그인 코드·계정 id는 지우고 보낸다.
@@ -39,6 +40,8 @@ try {
 } catch { document.documentElement.setAttribute('data-theme', 'light') }
 
 const rootEl = document.getElementById('root') ?? document.body
+// 화면 모양(새 화면 / 예전 화면)을 그리기 전에 붙인다 — 로그인 화면도 같은 색으로
+applySavedLook()
 const root = ReactDOM.createRoot(rootEl)
 
 function CenterScreen({ children }: { children: React.ReactNode }) {

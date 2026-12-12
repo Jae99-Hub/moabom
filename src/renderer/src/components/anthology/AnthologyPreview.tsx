@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import type { Anthology, AnthologyEntry } from '../../types/anthology'
 import { TYPE_LABEL } from '../../constants/itemMeta'
 import { dayLabel, hasContent, paragraphs, periodLabel, quoteSource, typeSummary } from '../../utils/anthology'
+import { isNewLook } from '../../utils/look'
 
 // 작품집 미리보기 — 실제로 실릴 글을 처음부터 끝까지 보여 준다.
 //  · 인쇄 모양: A5 세로 지면. 긴 감상은 다음 쪽으로 넘어간다.
@@ -115,7 +116,7 @@ export function PrintPages({ anthology, entries, L, onTotal }: {
   return (
     <div className="pp-pages" style={{ '--L': `${L}px` } as React.CSSProperties}>
       <div className="pp-page pp-cover" data-page="cover">
-        <div className="pp-cover-kicker">모아봄 작품집</div>
+        {!isNewLook() && <div className="pp-cover-kicker">모아봄 작품집</div>}
         <h2 className={`pp-cover-title${anthology.title.trim() ? '' : ' untitled'}`}>{anthology.title.trim() || '제목을 적어 주세요'}</h2>
         <div className="pp-cover-rule" />
         {period && <div className="pp-cover-period">{period}</div>}
@@ -132,13 +133,15 @@ export function PrintPages({ anthology, entries, L, onTotal }: {
 
 function ReadSheet({ anthology, entries }: { anthology: Anthology; entries: AnthologyEntry[] }) {
   const period = periodLabel(anthology.entries)
-  const summary = typeSummary(entries)
+  // 새 화면: 머리말 없이 제목과 한 줄만 — 첫 감상이 화면 위쪽에서 시작하게
+  const magazine = isNewLook()
+  const summary = typeSummary(entries, { spelled: magazine })
   return (
     <article className="pr-sheet">
       <header className="pr-cover">
-        <div className="pr-kicker">모아봄 작품집</div>
+        {!magazine && <div className="pr-kicker">모아봄 작품집</div>}
         <h2 className={`pr-cover-title${anthology.title.trim() ? '' : ' untitled'}`}>{anthology.title.trim() || '제목을 적어 주세요'}</h2>
-        <div className="pr-cover-rule" />
+        {!magazine && <div className="pr-cover-rule" />}
         {(period || summary) && <div className="pr-cover-period">{[period, summary].filter(Boolean).join(' · ')}</div>}
       </header>
       {entries.map((e) => {

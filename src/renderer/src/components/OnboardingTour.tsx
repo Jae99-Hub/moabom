@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useStorePick } from '../store/useStore'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
+import { isNewLook } from '../utils/look'
 
 interface TourStep {
   selector?: string   // 하이라이트할 실제 요소 (없으면 가운데 카드)
@@ -62,9 +63,27 @@ const STEPS: TourStep[] = [
 const TOOLTIP_W = 340
 const PAD = 8
 
+// 새 화면(시안 I)에서는 단추 이름과 자리가 달라 설명만 바꾼다
+const NEW_LOOK_BODY: Record<string, string> = {
+  '[data-tour="add"]': '‘기록 남기기’에서 책·영화·드라마·다큐를 추가해요. 제목으로 찾으면 표지·지은이·줄거리가 자동으로 채워져요.',
+  '[data-tour="search"]': '제목·지은이로 찾을 수 있어요. 적어 둔 문장에 들어 있는 낱말로도 찾아져요.',
+  '[data-tour="filter"]': '상태와 정렬을 고르고, ‘표지’와 ‘일기’ 중 보는 방법을 바꿀 수 있어요.',
+  '[data-tour="sidebar"]': '왼쪽에서 종류와 갈래별로 작품을 둘러봐요. 갈래 안의 더 작은 갈래도 펼쳐 볼 수 있어요.',
+}
+const NEW_LOOK_LAST = '왼쪽 위 ‘기록 남기기’로 첫 작품을 등록해 보세요. 이 안내는 설정 > 일반 탭에서 다시 볼 수 있어요.'
+
+function stepsForLook(): TourStep[] {
+  if (!isNewLook()) return STEPS
+  return STEPS.map((s, i) => {
+    if (i === STEPS.length - 1) return { ...s, body: NEW_LOOK_LAST }
+    const body = s.selector ? NEW_LOOK_BODY[s.selector] : undefined
+    return body ? { ...s, body } : s
+  })
+}
+
 /** 지금 화면에 보이는 대상만 — 휴대폰에서는 검색·설정·사이드바가 숨거나 화면 밖이라 빈 곳을 가리키던 단계를 건너뜀 */
 function visibleSteps(): TourStep[] {
-  return STEPS.filter((s) => {
+  return stepsForLook().filter((s) => {
     if (!s.selector) return true
     const r = document.querySelector(s.selector)?.getBoundingClientRect()
     return !!r && r.width > 0 && r.height > 0 && r.right > 0 && r.left < window.innerWidth
