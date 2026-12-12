@@ -81,6 +81,9 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 /* ── 가운데 ── */
 .shop-main { position: relative; min-width: 0; overflow-y: auto; padding: 26px 44px 80px; scrollbar-width: thin; scrollbar-color: var(--s-peach-d) transparent; }
 .shop-main > * { max-width: 1120px; margin-inline: auto; }
+/* 작품집 화면: 편집·미리보기 칸이 각자 스크롤하고 위·아래 줄은 제자리에 (작품집 화면이 높이를 채우게) */
+.shop-main.in-ab { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.shop-main.in-ab > .shop-body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; }
 .shop-head { display: flex; align-items: center; gap: 12px; }
 .shop-head h1 { display: flex; align-items: baseline; gap: 10px; min-width: 0; max-width: 44%; flex-shrink: 0; font: 700 28px/1.3 var(--s-serif); }
 .shop-ttl { display: none; }
@@ -269,6 +272,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
   .shop { display: block; position: relative; }
   .shop-side { display: none; }
   .shop-main { height: 100%; padding: 0 18px 100px; }
+  .shop-main.in-ab { padding: 0 0 66px; }
   .shop-head { position: sticky; top: 0; z-index: 3; height: 60px; margin: 0 -18px; padding: 0 12px 0 18px; background: var(--s-bg); gap: 6px; }
   .shop-head h1 { flex: 1; max-width: none; flex-shrink: 1; gap: 6px; font-size: 22px; }
   .shop-ttl { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font: inherit; }

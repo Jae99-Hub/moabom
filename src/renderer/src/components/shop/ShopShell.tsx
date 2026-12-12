@@ -84,10 +84,10 @@ function Sheet() {
 export default function ShopShell() {
   const {
     filters, setFilter, openAddModal, openSettings, openStats, openTrash, isSidebarOpen, toggleSidebar,
-    searchQuotes, clearQuoteSearch, syncStatus, resetFilters,
+    searchQuotes, clearQuoteSearch, syncStatus, resetFilters, selectionMode, exitSelectionMode,
   } = useStorePick(
     'filters', 'setFilter', 'openAddModal', 'openSettings', 'openStats', 'openTrash', 'isSidebarOpen', 'toggleSidebar',
-    'searchQuotes', 'clearQuoteSearch', 'syncStatus', 'resetFilters',
+    'searchQuotes', 'clearQuoteSearch', 'syncStatus', 'resetFilters', 'selectionMode', 'exitSelectionMode',
   )
   const items = useFilteredItems()
   const anthologyOn = useAnthology((s) => s.enabled)
@@ -100,6 +100,10 @@ export default function ShopShell() {
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   useEffect(() => { if (finding) findRef.current?.focus() }, [finding])
+  // 예전 화면의 '명문장 찾기'를 켠 채 넘어오면 새 화면의 찾기 칸이 아무것도 거르지 않으므로 제목 찾기로 되돌린다
+  useEffect(() => {
+    if (filters.searchMode !== 'title') { setFilter('searchMode', 'title'); setFilter('search', ''); clearQuoteSearch() }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setMode = (m: Mode) => {
     setModeState(m)
@@ -124,6 +128,15 @@ export default function ShopShell() {
     ? (filters.status !== 'all' ? statusLabels('all')[filters.status] : '전체')
     : [TYPE_LABEL[filters.type], ...(filters.genre !== 'all' ? filters.genre.split('>') : [])].join(' › ')
   const home = filters.type === 'all' && filters.genre === 'all' && filters.status === 'all' && !filters.search.trim()
+  // 여러 개 고르기는 '표지'의 목록 화면에서만. 보는 곳을 바꾸면 고른 것을 모두 풀어,
+  // 화면에 없는 작품이 '전체 선택'·'삭제'에 섞이지 않게 한다.
+  const canSelect = !inAnthology && mode === 'cover' && !home
+  const firstFilters = useRef(true)
+  useEffect(() => {
+    if (firstFilters.current) { firstFilters.current = false; return }
+    if (selectionMode) exitSelectionMode()
+  }, [filters]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!canSelect && selectionMode) exitSelectionMode() }, [canSelect, selectionMode, exitSelectionMode])
   const sync = syncStatus === 'syncing' ? '기록을 맞추는 중이에요' : syncStatus === 'error' ? '아직 맞추지 못한 기록이 있어요' : '기록이 모두 저장됐어요'
 
   return (
@@ -145,7 +158,7 @@ export default function ShopShell() {
         </div>
       </aside>
 
-      <main className="shop-main" ref={main}>
+      <main className={`shop-main${inAnthology ? ' in-ab' : ''}`} ref={main}>
         {!inAnthology && (
           <header className={`shop-head${finding ? ' finding' : ''}`}>
             <h1>
@@ -184,7 +197,7 @@ export default function ShopShell() {
             <p className="shop-foot"><button type="button" className="shop-txb" onClick={resetFilters}>전체 보기로 돌아가기</button></p>
           )}
         </div>
-        <SelectionBar />
+        {canSelect && <SelectionBar />}
       </main>
 
       <nav className="shop-tabbar" aria-label="아래 메뉴">

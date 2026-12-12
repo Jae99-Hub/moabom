@@ -56,7 +56,7 @@ const STEPS: TourStep[] = [
   {
     emoji: '🎉',
     title: '이제 시작해보세요!',
-    body: '오른쪽 위 “추가” 버튼으로 첫 작품을 등록해보세요. 이 안내는 설정 > 일반 탭에서 다시 볼 수 있어요.',
+    body: '오른쪽 위 “추가” 버튼으로 첫 작품을 등록해보세요. 이 안내는 설정 > 앱 > ‘사용법 다시 보기’로 다시 볼 수 있어요.',
   },
 ]
 
@@ -70,12 +70,15 @@ const NEW_LOOK_BODY: Record<string, string> = {
   '[data-tour="filter"]': '상태와 정렬을 고르고, ‘표지’와 ‘일기’ 중 보는 방법을 바꿀 수 있어요.',
   '[data-tour="sidebar"]': '왼쪽에서 종류와 갈래별로 작품을 둘러봐요. 갈래 안의 더 작은 갈래도 펼쳐 볼 수 있어요.',
 }
-const NEW_LOOK_LAST = '왼쪽 위 ‘기록 남기기’로 첫 작품을 등록해 보세요. 이 안내는 설정 > 일반 탭에서 다시 볼 수 있어요.'
+const NEW_LOOK_LAST = '왼쪽 위 ‘기록 남기기’로 첫 작품을 등록해 보세요. 이 안내는 설정 > 앱 > ‘사용법 다시 보기’로 다시 볼 수 있어요.'
+// 휴대폰 폭에서는 왼쪽 메뉴 대신 아래 단추 줄이 있다
+const NEW_LOOK_LAST_PHONE = '아래 가운데 + 단추로 첫 작품을 등록해 보세요. 이 안내는 설정 > 앱 > ‘사용법 다시 보기’로 다시 볼 수 있어요.'
+const isPhoneWidth = () => { try { return window.matchMedia('(max-width: 760px)').matches } catch { return false } }
 
 function stepsForLook(): TourStep[] {
   if (!isNewLook()) return STEPS
   return STEPS.map((s, i) => {
-    if (i === STEPS.length - 1) return { ...s, body: NEW_LOOK_LAST }
+    if (i === STEPS.length - 1) return { ...s, body: isPhoneWidth() ? NEW_LOOK_LAST_PHONE : NEW_LOOK_LAST }
     const body = s.selector ? NEW_LOOK_BODY[s.selector] : undefined
     return body ? { ...s, body } : s
   })

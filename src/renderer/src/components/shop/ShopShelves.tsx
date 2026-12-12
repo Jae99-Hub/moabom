@@ -62,8 +62,18 @@ function Shelf({ type, items }: { type: ItemType; items: Item[] }) {
 }
 
 export default function ShopShelves({ items, home, onDiary }: { items: Item[]; home: boolean; onDiary: () => void }) {
-  const { selectItem, resetFilters, selectionMode, enterSelectionMode, exitSelectionMode } =
-    useStorePick('selectItem', 'resetFilters', 'selectionMode', 'enterSelectionMode', 'exitSelectionMode')
+  const { selectItem, resetFilters, selectionMode, enterSelectionMode, exitSelectionMode, openAddModal } =
+    useStorePick('selectItem', 'resetFilters', 'selectionMode', 'enterSelectionMode', 'exitSelectionMode', 'openAddModal')
+
+  // 처음 쓰는 사람: 아무것도 없을 때 빈 화면 대신 첫 기록 안내
+  if (home && items.length === 0) {
+    return (
+      <div className="shop-empty">
+        <p>아직 기록한 작품이 없어요.</p>
+        <button type="button" className="shop-pill" onClick={() => openAddModal()}><Icon name="plus" size={16} />첫 기록 남기기</button>
+      </div>
+    )
+  }
 
   if (home) {
     return (
