@@ -9,7 +9,7 @@ import { useStore } from './store/useStore'
 import { alertDialog } from './store/dialogs'
 import AuthScreen from './components/AuthScreen'
 import DialogHost from './components/DialogHost'
-import { applySavedLook } from './utils/look'
+import { applySavedLook, applySavedPalette } from './utils/look'
 
 // 지인 PC에서 화면 오류가 나면 알 수 있게 오류만 보고 (성능 추적·화면 녹화 없음, 개발 중엔 보내지 않음)
 // 파일 경로에 든 Windows 사용자 이름(C:\Users\이름\...)은 지우고 보낸다.
@@ -50,6 +50,7 @@ window.addEventListener('drop', (e) => e.preventDefault())
 
 // 화면 모양(새 화면 / 예전 화면)을 그리기 전에 붙인다 — 로그인 화면도 같은 색으로
 applySavedLook()
+applySavedPalette()
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
 // '로그인 없이 계속하기'를 고르면 기억해 두고 다음부터는 바로 연다 (예전엔 켤 때마다 로그인 화면이 떴음)

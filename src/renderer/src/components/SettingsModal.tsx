@@ -7,7 +7,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap'
 import { startGoogleSignIn, signOutHere } from '../api/auth'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
-import { setLook, useLook } from '../utils/look'
+import { setLook, useLook, setPalette, usePalette } from '../utils/look'
 
 const isWebEnv =
   typeof import.meta.env.VITE_SUPABASE_URL === 'string' &&
@@ -103,6 +103,7 @@ export default function SettingsModal() {
   const anthologyOn = useAnthology((s) => s.enabled)
   // 화면 모양 (새 화면이 기본, 이 기기에만 저장)
   const look = useLook()
+  const palette = usePalette()
   const setAnthologyOn = useAnthology((s) => s.setEnabled)
 
   // 기록 범위 개수 + 자동 백업 목록·상태
@@ -498,6 +499,14 @@ export default function SettingsModal() {
                   <button className={look === 'current' ? 'active' : ''} aria-pressed={look === 'current'} onClick={() => setLook('current')}>예전 화면</button>
                 </div>
               </Row>
+              {look === 'bookshop' && (
+                <Row label="색" desc={palette === 'ink' ? '흰 종이에 짙은 남색 단추예요. 밝게·어둡게와 함께 쓸 수 있어요' : '종이색 바탕에 깊은 숲색 단추예요. 밝게·어둡게와 함께 쓸 수 있어요'}>
+                  <div className="st-segment" role="group" aria-label="새 화면의 색">
+                    <button className={palette === 'paper' ? 'active' : ''} aria-pressed={palette === 'paper'} onClick={() => setPalette('paper')}>종이와 먹</button>
+                    <button className={palette === 'ink' ? 'active' : ''} aria-pressed={palette === 'ink'} onClick={() => setPalette('ink')}>먹과 남색</button>
+                  </div>
+                </Row>
+              )}
               <Row label="작품집" desc={anthologyOn ? '감상과 문장을 골라 한 권으로 엮어요. 끄면 메뉴의 ‘작품집’과 ‘작품집에 담기’ 단추가 사라져요' : '켜면 메뉴에 ‘작품집’이 생겨요. 만들어 둔 작품집은 끄는 동안에도 그대로 있어요'}>
                 <div className="st-segment" role="group" aria-label="작품집 사용">
                   <button className={!anthologyOn ? 'active' : ''} aria-pressed={!anthologyOn} onClick={() => setAnthologyOn(false)}>끄기</button>
