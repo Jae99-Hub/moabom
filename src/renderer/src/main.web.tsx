@@ -14,7 +14,7 @@ import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
 import { kvInit } from './utils/kv'
-import { isNativeApp } from './utils/platform'
+import { isNativeApp, nativePlatform } from './utils/platform'
 import { kvGet, kvSet } from './utils/kv'
 import { installNativeAuthListener, shouldShowAppleHint, APPLE_HINT_TEXT, APPLE_HINT_KEY } from './native/nativeAuth'
 import { installNativeShell } from './native/nativeShell'
@@ -24,7 +24,7 @@ import { installNativeShell } from './native/nativeShell'
 const scrubUrl = (u?: string): string | undefined => u?.replace(/\?.*$/, '')
 Sentry.init({
   dsn: 'https://c1a6f0fc7eaa862efb711e724e94e3d6@o4511405192052736.ingest.us.sentry.io/4511405197295616',
-  environment: 'web',
+  environment: nativePlatform(), // 'ios'·'android'(앱) / 'web' — 앱 오류를 따로 볼 수 있게
   enabled: import.meta.env.PROD,
   tracesSampleRate: 0,
   sendDefaultPii: false,
@@ -124,7 +124,8 @@ function remindAnonStorage(): void {
     if (sessionStorage.getItem('moabom_anon_notice')) return
     sessionStorage.setItem('moabom_anon_notice', '1')
   } catch { /* ignore */ }
-  setTimeout(() => showToast('로그인 없이 쓴 기록은 이 브라우저에만 저장돼요', {
+  const where = isNativeApp() ? '이 휴대폰' : '이 브라우저'
+  setTimeout(() => showToast(`로그인 없이 쓴 기록은 ${where}에만 저장돼요`, {
     text: '로그인', onClick: () => useStore.getState().openSettings(),
   }, 10000), 1500)
 }
@@ -136,7 +137,7 @@ async function offerAnonImport(): Promise<void> {
     if (!info.anon) return
     const ok = await confirmDialog({
       title: `로그인 없이 쓴 기록 ${info.anon}개가 있어요`,
-      message: '이 브라우저에만 저장된 기록이에요. 지금 계정으로 옮길까요? 옮기면 다른 기기에서도 볼 수 있어요.',
+      message: `${isNativeApp() ? '이 휴대폰' : '이 브라우저'}에만 저장된 기록이에요. 지금 계정으로 옮길까요? 옮기면 다른 기기에서도 볼 수 있어요.`,
       confirmText: '계정으로 옮기기',
       cancelText: '나중에',
     })
@@ -144,7 +145,7 @@ async function offerAnonImport(): Promise<void> {
     const { imported, failed } = await window.api.items.importOtherScope('anon')
     await useStore.getState().fetchAll()
     showToast(failed
-      ? `${imported}개를 옮겼어요. ${failed}개는 옮기지 못해 이 브라우저에 남겨 뒀어요 (설정 > 데이터에서 다시 시도).`
+      ? `${imported}개를 옮겼어요. ${failed}개는 옮기지 못해 ${isNativeApp() ? '이 휴대폰' : '이 브라우저'}에 남겨 뒀어요 (설정 > 데이터에서 다시 시도).`
       : `${imported}개를 옮겼어요.`)
   } catch {
     showToast('기록을 옮기지 못했어요. 설정 > 데이터에서 다시 시도해 주세요.')

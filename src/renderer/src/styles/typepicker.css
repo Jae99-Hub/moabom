@@ -28,6 +28,8 @@
   font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
 }
 .tp-start:disabled { opacity: 0.4; cursor: not-allowed; }
+/* 예전 화면 어둡게: 흰 글씨와 #6366f1은 4.47:1이라 AA(4.5:1)에 못 미쳐, 같은 테마의 더 짙은 강조색(#4f46e5, 약 6.3:1)을 쓴다 */
+html:not([data-look='bookshop']):not([data-theme='light']) .tp-start { background: var(--accent-hover); }
 
 /* 설정 줄 — 네 개 단추. 좁은 화면에서는 줄이 바뀌고 단추가 한 줄을 가득 채운다 */
 .tp-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

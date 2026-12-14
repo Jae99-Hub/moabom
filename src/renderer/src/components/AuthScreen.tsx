@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { startGoogleSignIn, startAppleSignIn, detectInAppBrowser, externalBrowserUrl } from '../api/auth'
 import { isNativeApp, nativePlatform } from '../utils/platform'
 import { APPLE_HINT_TEXT } from '../native/nativeAuth'
+import { PRIVACY_URL, openLinkInApp } from '../utils/links'
 
 interface Props {
   onContinueAnonymous?: () => void
@@ -103,6 +104,9 @@ export default function AuthScreen({ onContinueAnonymous }: Props) {
           로그인하면 여러 기기에서 기록을 함께 볼 수 있어요
         </p>
         {nativePlatform() === 'ios' && <p className="auth-notice">{APPLE_HINT_TEXT}</p>}
+        <p className="auth-notice">
+          <a href={PRIVACY_URL} target="_blank" rel="noopener" onClick={(e) => openLinkInApp(e, PRIVACY_URL)}>개인정보처리방침</a>
+        </p>
 
         {onContinueAnonymous && (
           <>
@@ -112,7 +116,9 @@ export default function AuthScreen({ onContinueAnonymous }: Props) {
             <p className="auth-anon-note">
               {window.authBridge
                 ? '로그인 없이 쓴 기록은 이 컴퓨터에만 저장돼요.'
-                : '로그인 없이 쓴 기록은 이 브라우저에만 저장돼요. 방문 기록을 지우면 함께 사라질 수 있어요.'}
+                : isNativeApp()
+                  ? '로그인 없이 쓴 기록은 이 휴대폰에만 저장돼요.'
+                  : '로그인 없이 쓴 기록은 이 브라우저에만 저장돼요. 방문 기록을 지우면 함께 사라질 수 있어요.'}
             </p>
           </>
         )}

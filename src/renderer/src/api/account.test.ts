@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { deleteMyAccount } from './account'
+import { deleteMyAccount, isDeleteConfirmed, isDeleteCancelled } from './account'
 import { clearAnonLocal } from './webApi'
 import { __setKvBackend, kvInit, kvSet, kvFlush, type KvBackend } from '../utils/kv'
 
@@ -62,6 +62,35 @@ describe('계정 삭제', () => {
     s2.deps.fetcher = (async () => { throw new TypeError('offline') }) as unknown as typeof fetch
     await expect(deleteMyAccount(s2.deps)).rejects.toThrow('Apple 연결을 끊지 못했어요')
     expect(s2.calls).toEqual([])
+  })
+})
+
+describe('Apple 창을 닫았을 때', () => {
+  it('cancel from the Apple sheet is a quiet cancel and deletes nothing', async () => {
+    const { calls, deps } = setup({ provider: 'apple' })
+    deps.getAppleCode = async () => { throw new Error("The operation couldn't be completed. (com.apple.AuthenticationServices.AuthorizationError error 1001.)") }
+    const err = await deleteMyAccount(deps).catch((e: unknown) => e)
+    expect(isDeleteCancelled(err)).toBe(true)
+    expect(calls).toEqual([])
+  })
+
+  it('other Apple failures keep the current message', async () => {
+    const { calls, deps } = setup({ provider: 'apple' })
+    deps.getAppleCode = async () => { throw new Error('error 1000') }
+    const err = await deleteMyAccount(deps).catch((e: unknown) => e)
+    expect(isDeleteCancelled(err)).toBe(false)
+    expect((err as Error).message).toBe('Apple 연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+    expect(calls).toEqual([])
+  })
+})
+
+describe('삭제 확인 낱말', () => {
+  it('"삭제"만 받는다 (앞뒤 빈칸은 괜찮음)', () => {
+    expect(isDeleteConfirmed('삭제')).toBe(true)
+    expect(isDeleteConfirmed(' 삭제 ')).toBe(true)
+    expect(isDeleteConfirmed('삭 제')).toBe(false)
+    expect(isDeleteConfirmed('')).toBe(false)
+    expect(isDeleteConfirmed('delete')).toBe(false)
   })
 })
 

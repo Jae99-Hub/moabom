@@ -1767,6 +1767,7 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:foc
   text-align: center;
   line-height: 1.5;
 }
+.auth-notice a { color: inherit; text-decoration: underline; text-underline-offset: 2px; display: inline-block; padding: 6px 4px; }
 
 /* 앱 안 브라우저(카카오톡 등) 안내 */
 .auth-inapp {

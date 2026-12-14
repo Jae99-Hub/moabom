@@ -36,7 +36,14 @@ const handled = new Set<string>() // 같은 코드를 두 번 바꾸지 않게 (
 
 const FAIL_TEXT = '로그인하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 
-async function handleUrl(url: string, closeBrowser: () => Promise<void>): Promise<void> {
+/** 이미 로그인돼 있는지 (실패해도 '아니오'로 본다) */
+async function hasSession(): Promise<boolean> {
+  try { return !!(await supabase.auth.getSession()).data.session } catch { return false }
+}
+
+/** 돌아온 로그인 주소를 처리한다. fromLaunch: 앱이 시작할 때 받은 주소(안드로이드 getLaunchUrl).
+ *  OS가 꺼 둔 앱을 되살리면 예전에 이미 쓴 시작 주소가 다시 오는데, 그때는 이미 로그인돼 있으니 실패 알림을 띄우지 않는다 */
+export async function handleAuthUrl(url: string, closeBrowser: () => Promise<void>, fromLaunch = false): Promise<void> {
   const r = parseAuthCallback(url)
   if (!r) return
   if ('code' in r) {
@@ -44,10 +51,16 @@ async function handleUrl(url: string, closeBrowser: () => Promise<void>): Promis
     handled.add(r.code)
   }
   try { await closeBrowser() } catch { /* 이미 닫힘 */ }
-  if ('error' in r) { showToast(FAIL_TEXT); return }
-  if (!isSupabaseConfigured || !supabase) return
-  const { error } = await supabase.auth.exchangeCodeForSession(r.code)
-  if (error) showToast(`${FAIL_TEXT} (${error.message})`)
+  const ready = isSupabaseConfigured && !!supabase
+  let failText: string | null = null
+  if ('error' in r) failText = FAIL_TEXT
+  else if (ready) {
+    const { error } = await supabase.auth.exchangeCodeForSession(r.code)
+    if (error) failText = `${FAIL_TEXT} (${error.message})`
+  }
+  if (!failText) return
+  if (fromLaunch && ready && await hasSession()) return // 예전 시작 주소 — 이미 로그인돼 있음
+  showToast(failText)
 }
 
 export function installNativeAuthListener(): void {
@@ -57,10 +70,10 @@ export function installNativeAuthListener(): void {
     try {
       const [{ App }, { Browser }] = await Promise.all([import('@capacitor/app'), import('@capacitor/browser')])
       const close = () => Browser.close()
-      await App.addListener('appUrlOpen', ({ url }) => { void handleUrl(url, close) })
+      await App.addListener('appUrlOpen', ({ url }) => { void handleAuthUrl(url, close) })
       // 안드로이드: 앱이 꺼진 채 돌아오면 알림 대신 시작 주소로 온다
       const launch = await App.getLaunchUrl()
-      if (launch?.url) void handleUrl(launch.url, close)
+      if (launch?.url) void handleAuthUrl(launch.url, close, true)
     } catch (e) { console.error('앱 로그인 연결 실패:', e) }
   })()
 }

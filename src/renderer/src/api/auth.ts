@@ -1,5 +1,6 @@
 // 로그인·로그아웃 — 로그인 화면과 설정 창이 같은 코드를 쓰도록 한 곳에
-import { supabase, isSupabaseConfigured } from './supabaseClient'
+import { supabase, isSupabaseConfigured, clearStoredSession } from './supabaseClient'
+import { reportProblem } from '../utils/report'
 import { isAppleCancel } from '../native/nativeAuth'
 import { isNativeApp, nativePlatform, SITE_ORIGIN } from '../utils/platform'
 
@@ -52,10 +53,20 @@ export async function startGoogleSignIn(): Promise<string | null> {
   return null
 }
 
-/** 이 기기에서만 로그아웃 — 기본값(global)은 다른 기기·데스크톱 앱의 로그인까지 모두 끊었음 */
+/** 이 기기에서만 로그아웃 — 기본값(global)은 다른 기기·데스크톱 앱의 로그인까지 모두 끊었음.
+ *  로그아웃 요청이 실패하면(인터넷 끊김 등) supabase-js는 저장된 로그인을 그대로 둔다 → 직접 지운다.
+ *  (계정 삭제 뒤라면 새로고침했을 때 지운 계정으로 다시 열리던 것) */
 export async function signOutHere(): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return
-  await supabase.auth.signOut({ scope: 'local' })
+  let failed: unknown = null
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    failed = error
+  } catch (e) { failed = e ?? new Error('signOut threw') }
+  if (!failed) return
+  reportProblem('auth.signOut', failed)
+  try { await supabase.auth.stopAutoRefresh() } catch { /* 이미 멈춤 */ } // 지운 뒤 갱신이 다시 저장하지 않게
+  clearStoredSession()
 }
 
 const APPLE_CLIENT_ID = 'com.jae99.moabom'

@@ -13,7 +13,8 @@ import DeleteAccountDialog from './DeleteAccountDialog'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
 import { TypeChips } from './TypePicker'
-import { isNativeApp, nativePlatform, SITE_ORIGIN } from '../utils/platform'
+import { isNativeApp, nativePlatform } from '../utils/platform'
+import { PRIVACY_URL, openLinkInApp } from '../utils/links'
 import { useVisibleTypes } from '../utils/visibleTypes'
 import { setLook, useLook, setPalette, usePalette } from '../utils/look'
 
@@ -418,7 +419,7 @@ export default function SettingsModal() {
                       ? '브라우저에서 로그인을 마쳐 주세요'
                       : isElectron
                         ? '로그인하면 여러 기기에서 기록을 함께 볼 수 있어요'
-                        : '지금 기록은 이 브라우저에만 저장돼요'}
+                        : native ? '지금 기록은 이 휴대폰에만 저장돼요' : '지금 기록은 이 브라우저에만 저장돼요'}
                   >
                     <button className="st-btn primary" onClick={handleSignIn} disabled={signingIn || appleSigningIn}>
                       {signingIn ? '기다리는 중…' : 'Google로 로그인'}
@@ -433,14 +434,10 @@ export default function SettingsModal() {
                 <Row label="개인정보처리방침" desc="어떤 정보를 어떻게 쓰는지 읽어 볼 수 있어요">
                   <a
                     className="st-btn subtle small"
-                    href={`${SITE_ORIGIN}/privacy.html`}
+                    href={PRIVACY_URL}
                     target="_blank"
                     rel="noopener"
-                    onClick={(e) => {
-                      if (!isNativeApp()) return // 웹은 새 탭, 데스크톱은 메인 프로세스가 기본 브라우저로 연다
-                      e.preventDefault()
-                      void import('@capacitor/browser').then(({ Browser }) => Browser.open({ url: `${SITE_ORIGIN}/privacy.html` }))
-                    }}
+                    onClick={(e) => openLinkInApp(e, PRIVACY_URL)}
                   >읽어 보기</a>
                 </Row>
                 <div className="st-row-desc" style={{ padding: '4px 16px 12px' }}>
@@ -459,7 +456,7 @@ export default function SettingsModal() {
                 {scope.anon > 0 && (
                   <Row
                     label={`로그인 없이 쓴 기록 ${scope.anon}개`}
-                    desc={`이 ${isElectron ? '컴퓨터' : '브라우저'}에만 있어요. ${scope.loggedIn ? '지금 계정으로' : '이 컴퓨터로'} 불러올 수 있어요`}
+                    desc={`이 ${isElectron ? '컴퓨터' : native ? '휴대폰' : '브라우저'}에만 있어요. ${scope.loggedIn ? '지금 계정으로' : '이 컴퓨터로'} 불러올 수 있어요`}
                   >
                     <button className="st-btn" disabled={busy} onClick={() => handleImport('anon')}>불러오기</button>
                   </Row>
