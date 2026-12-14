@@ -76,10 +76,51 @@
 
 - [ ] Supabase > Authentication > URL Configuration > Redirect URLs에 `moabom://auth-callback` 추가
 - [ ] Supabase > Authentication > Providers > Apple: Client ID를 `com.jae99.moabom`으로 설정
-- [ ] GitHub 리포 Secrets 12개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
-  `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `VITE_SENTRY_DSN`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`,
+- [ ] Apple Developer에서 com.jae99.moabom에 Sign in with Apple 기능 켜기
+  (Certificates, Identifiers & Profiles > Identifiers > `com.jae99.moabom` > Sign In with Apple 체크 > Save).
+  앱에는 `ios/App/App/App.entitlements`로 이 기능을 쓴다고 적어 뒀어요. 켜지 않으면 아이폰에서 Apple 로그인·Apple 계정 삭제가 실패해요.
+- [ ] Vercel 프로젝트 > Settings > Environment Variables (Production)에 아래 6개 넣기. `api/apple-revoke.js`가 읽는 이름 그대로예요.
+  없으면 아이폰에서 Apple로 로그인한 계정을 지울 때 "Apple 연결 끊기가 아직 준비되지 않았어요"가 떠요.
+  - `APPLE_TEAM_ID` — Apple 개발자 팀 ID (10자리)
+  - `APPLE_KEY_ID` — Sign in with Apple을 켠 키(Keys)의 ID
+  - `APPLE_PRIVATE_KEY` — 그 키 파일(.p8) 내용 전체
+  - `APPLE_CLIENT_ID` — 꼭 `com.jae99.moabom` (앱 번들 ID. Services ID가 아님)
+  - `VITE_SUPABASE_URL` — Supabase 프로젝트 주소 (로그인 확인에 씀)
+  - `VITE_SUPABASE_ANON_KEY` — Supabase anon 공개 키
+- [ ] GitHub 리포 Secrets 11개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
+  `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`,
   `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON`
 - [ ] Google Play는 첫 업로드를 Play Console에서 손으로 한다 (그 뒤부터 `submit-android-*` 태그로 자동 제출)
-- [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수), ⑥(서버 깨우기) 실행
+- [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수) 실행.
+  ⑥(서버 깨우기 함수)은 선택이에요. 지금은 `keepalive.yml`이 표를 읽어서 깨우므로 실행하지 않아도 돼요.
 - [ ] `public/privacy.html`·`public/delete-account.html`의 `[운영자 이름]`, `[연락처 이메일]`, Supabase 서버 위치 확인 칸을 채우고 웹 배포
 - [ ] 두 HTML이 웹에 올라간 뒤 주소(`/privacy.html`, `/delete-account.html`)가 열리는지 확인한 다음 스토어에 제출
+
+### 순서 (꼭 이 차례로)
+
+⑤ 실행 전 확인 → ⑤ 실행 → (그 다음에) 웹 배포 (`npm run deploy:web`)
+
+웹을 먼저 올리면 웹의 모든 가족에게 '계정 삭제' 단추가 보이는데, ⑤가 없으면 누르는 순간 서버 오류 문구가 떠요.
+`npm run check:schema`(웹 배포가 먼저 돌림)는 계정 삭제 함수가 서버에 없으면 경고를 찍어요. 배포를 막지는 않으니 경고가 보이면 멈추고 ⑤부터 실행하세요.
+
+## 기기에서 직접 확인할 것 (테스트 빌드를 폰에 깐 뒤, 제출 전에)
+
+자동 테스트로는 볼 수 없는 것들이에요. 실제 기록이 아닌 시험용 계정·기록으로 확인해요.
+
+아이폰
+- [ ] Apple로 로그인 — 첫 화면과 설정 > 계정(로그인 없이 쓰다가 설정에서) 둘 다. 창을 닫으면 아무 알림도 없어야 해요
+- [ ] Apple로 로그인한 시험 계정을 설정 > 계정 > 계정 삭제로 지우기 — Apple 창이 한 번 더 뜨고, 지운 뒤 로그인 화면으로 돌아오는지
+- [ ] 설정 > 백업 > 내보내기 — 공유 창이 뜨고 '파일에 저장'으로 저장한 뒤에만 "백업 파일을 저장했어요". 공유 창을 닫으면 "저장하지 못했어요"
+- [ ] 설정 > 백업 > 파일에서 되돌리기 — 먼저 지금 기록을 저장하는 공유 창이 뜨고, 그 창을 닫으면 되돌리지 않아야 해요. 저장하면 고른 파일로 바뀌는지
+
+안드로이드
+- [ ] 위의 내보내기·되돌리기를 똑같이 (공유 창에서 Drive나 '파일'에 저장)
+- [ ] 상태 표시줄·아래 이동 막대가 머리글이나 아래 탭을 가리지 않는지 (화면 가장자리 여백 — 기기마다 다를 수 있어 두 대 이상)
+- [ ] 뒤로 가기 버튼 — 열린 창이 먼저 닫히고, 아무 창도 없을 때는 앱이 뒤로 내려가는지(꺼지지 않음)
+- [ ] 앱을 완전히 끈 상태에서 Google 로그인 돌아오기(딥링크로 앱이 처음부터 켜질 때) — 로그인이 이어지고 "로그인하지 못했어요"가 잘못 뜨지 않는지
+
+웹 배포 뒤 (검색이 앱에서 되는지)
+- [ ] 앱에서 같은 검색어를 두 번 검색 — 두 번 다 결과가 나와야 해요. 서버 응답에 `Access-Control-Allow-Origin`(앱 주소)과 `Vary: Origin`이 있는지
+  (예: `curl -sI -H "Origin: capacitor://localhost" "https://moabom-app.vercel.app/api/books?q=harry"`을 두 번)
+- [ ] 웹에서 먼저 검색한 같은 검색어를 앱에서 검색해도 되는지. Vercel이 앱 주소 표시 없는 저장된 응답을 돌려주면 앱 검색이 막혀요.
+  그때는 앱 주소에서 온 요청의 응답에 `Cache-Control: private`을 붙여 저장되지 않게 고쳐요

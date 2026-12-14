@@ -100,6 +100,18 @@ for (const [name, method, path, body] of CHECKS) {
   if (!ok) problems.push(`${name}: ${res.status} ${data?.code ?? ''} ${data?.message ?? text.slice(0, 120)}`)
 }
 
+// 계정 삭제 함수(supabase/hardening.sql ⑤)가 서버에 있는지 — 없으면 경고만 찍는다 (배포는 막지 않음).
+// GET으로 묻는다: PostgREST는 GET을 읽기 전용으로 돌리므로 함수가 있어도 아무것도 지우지 않는다.
+// (게다가 로그인하지 않은 요청은 이 함수를 부를 권한이 없고, 함수도 로그인 정보가 없으면 오류만 낸다.)
+// 함수가 없을 때만 404(PGRST202). 그 밖의 응답(권한 없음·GET 불가 등)은 함수가 있다는 뜻.
+try {
+  const res = await fetch(`${url}/rest/v1/rpc/delete_my_account`, { method: 'GET', headers: { apikey: key, Authorization: `Bearer ${key}` } })
+  const data = await res.json().catch(() => null)
+  if (res.status === 404 || data?.code === 'PGRST202') {
+    console.warn('⚠ 계정 삭제 함수(delete_my_account)가 서버에 없어요. 웹 배포 전에 supabase/hardening.sql ⑤를 먼저 실행하세요 (없으면 웹의 계정 삭제가 실패해요).')
+  }
+} catch { console.warn('⚠ 계정 삭제 함수가 있는지 확인하지 못했어요 (연결 문제). 배포는 계속해요.') }
+
 if (problems.length) {
   console.error('✖ Supabase가 받아들이지 않는 요청이 있어요 (표 칸·자료형을 확인 — supabase/hardening.sql):')
   for (const p of problems) console.error('  - ' + p)

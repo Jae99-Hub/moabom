@@ -118,10 +118,11 @@ end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
--- ⑥ 서버 깨우기 (GitHub Action이 3일마다 부른다)
---    무료 프로젝트는 한동안 아무도 쓰지 않으면 일시정지된다. 가벼운 호출을 주기적으로 보내 막는다.
+-- ⑥ 서버 깨우기 함수 (선택 — 지금은 아무도 부르지 않는다)
+--    무료 프로젝트는 한동안 아무도 쓰지 않으면 일시정지된다. 지금은 .github/workflows/keepalive.yml이
+--    이 함수 대신 표를 가볍게 읽어서 깨운다. 나중에 그 방식을 이 함수 호출로 바꿀 때만 실행하면 된다.
 --    표를 읽지 않고 지금 시각만 돌려주므로 어떤 기록도 열리지 않는다.
---    실행하지 않으면: 깨우기 호출이 실패해 서버가 쉬는 동안 일시정지될 수 있다.
+--    실행하지 않아도: 지금은 아무 영향 없다.
 create or replace function public.keepalive()
 returns timestamptz
 language sql
