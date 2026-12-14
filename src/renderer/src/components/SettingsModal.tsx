@@ -447,19 +447,16 @@ export default function SettingsModal() {
                     )}
                   </Row>
                 )}
-                <Row label="개인정보처리방침" desc="어떤 정보를 어떻게 쓰는지 읽어 볼 수 있어요">
-                  <a
-                    className="st-btn subtle small"
-                    href={PRIVACY_URL}
-                    target="_blank"
-                    rel="noopener"
-                    onClick={(e) => openLinkInApp(e, PRIVACY_URL)}
-                  >읽어 보기</a>
-                </Row>
-                <div className="st-row-desc" style={{ padding: '4px 16px 12px' }}>
-                  영화·드라마 정보는 TMDB에서 가져와요. 이 앱은 TMDB API를 쓰지만 TMDB의 인증이나 보증을 받지 않았어요.<br />
-                  책 정보는 Google Books에서 가져와요.
-                </div>
+                <a
+                  className="st-row st-row-link"
+                  href={PRIVACY_URL}
+                  target="_blank"
+                  rel="noopener"
+                  onClick={(e) => openLinkInApp(e, PRIVACY_URL)}
+                >
+                  <span className="st-row-label">개인정보처리방침</span>
+                  <span className="st-row-chevron" aria-hidden="true">›</span>
+                </a>
               </div>
             </section>
           )}
@@ -638,6 +635,12 @@ export default function SettingsModal() {
               </Row>
             </div>
           </section>
+
+          {/* 자료 출처: TMDB 이용 조건에 따라 앱 안에 적어 둔다 */}
+          <p className="st-credits">
+            영화·드라마 정보는 TMDB에서, 책 정보는 Google Books에서 가져와요.
+            이 앱은 TMDB API를 쓰지만 TMDB의 인증이나 보증을 받지 않았어요.
+          </p>
         </div>
       </div>
       {deleteOpen && (
