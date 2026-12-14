@@ -3,6 +3,7 @@
 // 앱: localStorage는 OS가 지울 수 있어 기기 파일에 둔다. 시작할 때 전부 메모리로 올리고,
 //     쓰기는 키마다 300ms 묶어서 파일로 보낸다.
 import { isNativeApp } from './platform'
+import { reportProblem } from './report'
 
 export interface KvBackend {
   loadAll(): Promise<Record<string, string>>
@@ -56,6 +57,9 @@ export function __setKvBackend(b: KvBackend | null): void {
   pending.clear()
   timers.forEach((t) => clearTimeout(t))
   timers.clear()
+  tails.clear()
+  failures.clear()
+  initPromise = null
 }
 
 // 메모리 + 묶음 저장을 쓰는 백엔드. 웹·데스크톱 기본이면 null (localStorage 직통)
@@ -65,11 +69,14 @@ function backend(): KvBackend | null {
   return (native ??= fileBackend())
 }
 
+let initPromise: Promise<void> | null = null
+
 export async function kvInit(): Promise<void> {
   const b = backend()
   if (!b) return
-  const all = await b.loadAll()
-  for (const [k, v] of Object.entries(all)) cache.set(k, v)
+  // 두 번 불려도 한 번만 읽는다 (나중에 읽은 옛 값이 새 값을 덮지 않게)
+  initPromise ??= b.loadAll().then((all) => { for (const [k, v] of Object.entries(all)) cache.set(k, v) })
+  await initPromise
 }
 
 export function kvGet(key: string): string | null {
@@ -77,25 +84,40 @@ export function kvGet(key: string): string | null {
   return cache.get(key) ?? null
 }
 
-function schedule(b: KvBackend, key: string): void {
+const RETRY_MS = [1000, 5000, 30000] // 저장이 실패하면 이 간격으로 다시 (마지막 간격을 계속 반복)
+const tails = new Map<string, Promise<void>>() // 키마다 진행 중인 저장의 꼬리 — 같은 키는 차례대로
+const failures = new Map<string, number>()
+
+function schedule(b: KvBackend, key: string, delay = BATCH_MS): void {
   const old = timers.get(key)
   if (old) clearTimeout(old)
   timers.set(key, setTimeout(() => {
     timers.delete(key)
     void writeOut(b, key)
-  }, BATCH_MS))
+  }, delay))
 }
 
-async function writeOut(b: KvBackend, key: string): Promise<void> {
-  if (!pending.has(key)) return
+// 밀린 값을 저장 줄에 세운다. 같은 키의 저장은 앞 것이 끝난 뒤에 돌아 마지막 값이 마지막에 남는다
+function writeOut(b: KvBackend, key: string): Promise<void> {
+  if (!pending.has(key)) return tails.get(key) ?? Promise.resolve()
   const v = pending.get(key) ?? null
   pending.delete(key)
-  try {
-    await b.save(key, v)
-  } catch {
-    // 저장에 실패하면 다음 변경 때 다시 시도되도록 되돌려 둔다 (더 새 값이 있으면 그대로)
-    if (!pending.has(key)) pending.set(key, v)
-  }
+  const run = (tails.get(key) ?? Promise.resolve()).then(async () => {
+    try {
+      await b.save(key, v)
+      failures.delete(key)
+    } catch (e) {
+      // 값이 메모리에만 남지 않게 되돌려 두고 다시 시도 (더 새 값이 있으면 그것을 보냄)
+      if (!pending.has(key)) pending.set(key, v)
+      const n = failures.get(key) ?? 0
+      failures.set(key, n + 1)
+      reportProblem('기기 저장소 쓰기', e)
+      if (!timers.has(key)) schedule(b, key, RETRY_MS[Math.min(n, RETRY_MS.length - 1)])
+    }
+  })
+  tails.set(key, run)
+  void run.then(() => { if (tails.get(key) === run) tails.delete(key) })
+  return run
 }
 
 export function kvSet(key: string, value: string): void {
@@ -120,5 +142,6 @@ export async function kvFlush(): Promise<void> {
   if (!b) return
   timers.forEach((t) => clearTimeout(t))
   timers.clear()
-  await Promise.all([...pending.keys()].map((k) => writeOut(b, k)))
+  // 이미 진행 중인 저장도 끝까지 기다린다
+  await Promise.all([...new Set([...pending.keys(), ...tails.keys()])].map((k) => writeOut(b, k)))
 }

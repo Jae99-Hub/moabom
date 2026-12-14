@@ -14,5 +14,6 @@ export function nativePlatform(): 'ios' | 'android' | 'web' {
 
 // 앱 안에서는 같은 사이트 주소가 없으므로 서버 주소를 붙여 부른다
 export function apiUrl(path: string): string {
-  return isNativeApp() ? SITE_ORIGIN + path : path
+  if (!isNativeApp()) return path
+  return SITE_ORIGIN + (path.startsWith('/') ? path : `/${path}`)
 }
