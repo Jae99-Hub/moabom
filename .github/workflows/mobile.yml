@@ -1,0 +1,214 @@
+# 모아봄 앱(iOS·Android) 빌드·제출. 태그를 밀면 돈다.
+#
+#   build-ios-*      iOS 빌드만 (ipa를 아티팩트로 남김)
+#   submit-ios-*     iOS 빌드 + TestFlight 업로드
+#   build-android-*  Android aab 빌드만
+#   submit-android-* Android aab 빌드 + Google Play 내부 테스트 업로드
+#   apk-android-*    서명된 apk를 아티팩트로 (폰에 바로 깔아 보기)
+#
+# 필요한 Secrets (리포 Settings > Secrets and variables > Actions):
+#   SUPABASE_URL                 Supabase 프로젝트 주소 (keepalive와 같이 씀. 앱에는 VITE_SUPABASE_URL로 들어감)
+#   SUPABASE_ANON_KEY            Supabase anon 공개 키 (앱에는 VITE_SUPABASE_ANON_KEY로 들어감)
+#   VITE_SENTRY_DSN              오류 수집(Sentry) 주소
+#   ASC_KEY_ID                   App Store Connect API 키 ID
+#   ASC_ISSUER_ID                App Store Connect API Issuer ID
+#   ASC_KEY_P8                   App Store Connect API 키 파일(.p8) 내용 전체
+#   APPLE_TEAM_ID                Apple 개발자 팀 ID (10자리)
+#   ANDROID_KEYSTORE_B64         업로드 키스토어(.jks)를 base64로 바꾼 글자
+#   ANDROID_KEYSTORE_PASSWORD    키스토어 비밀번호
+#   ANDROID_KEY_ALIAS            키 별칭
+#   ANDROID_KEY_PASSWORD         키 비밀번호
+#   PLAY_SERVICE_ACCOUNT_JSON    Google Play 업로드용 서비스 계정 JSON 내용 전체
+#
+# 빌드 번호는 실행 번호(github.run_number), 앱 버전은 package.json의 version.
+# 비밀 값은 echo로 찍지 않는다. 임시 키 파일은 끝에서 항상 지운다.
+
+name: Mobile build
+
+on:
+  push:
+    tags:
+      - 'build-ios-*'
+      - 'submit-ios-*'
+      - 'build-android-*'
+      - 'submit-android-*'
+      - 'apk-android-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+  VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
+
+jobs:
+  ios:
+    if: startsWith(github.ref_name, 'build-ios-') || startsWith(github.ref_name, 'submit-ios-')
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
+      - name: 서버 확인 (제출할 때만)
+        if: startsWith(github.ref_name, 'submit-')
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node scripts/supabase-ping.mjs
+
+      - run: npm run build:app
+
+      # altool은 ~/.appstoreconnect/private_keys/AuthKey_<id>.p8 에서 키를 찾는다. xcodebuild도 같은 파일을 쓴다.
+      - name: App Store Connect 키 파일 놓기
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+          chmod 600 ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+
+      # Capacitor 9은 Swift Package Manager라 .xcworkspace가 없다. .xcodeproj를 쓴다.
+      - name: 아카이브
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          xcodebuild archive \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+
+      - name: ipa 내보내기
+        run: |
+          cp ios/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          plutil -replace teamID -string "$APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moabom-ios-${{ github.run_number }}
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: error
+
+      - name: TestFlight 업로드 (submit 태그만)
+        if: startsWith(github.ref_name, 'submit-ios-')
+        run: |
+          xcrun altool --upload-app --type ios \
+            --file "$RUNNER_TEMP"/export/*.ipa \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: 키 파일 지우기
+        if: always()
+        run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
+
+  android:
+    if: >-
+      startsWith(github.ref_name, 'build-android-') ||
+      startsWith(github.ref_name, 'submit-android-') ||
+      startsWith(github.ref_name, 'apk-android-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+
+      # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
+      - name: 서버 확인 (제출할 때만)
+        if: startsWith(github.ref_name, 'submit-')
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node scripts/supabase-ping.mjs
+
+      - run: npm run build:app
+
+      - name: 키스토어 풀기
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+
+      - name: 앱 버전 정하기
+        run: echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      - name: aab 빌드
+        if: startsWith(github.ref_name, 'build-android-') || startsWith(github.ref_name, 'submit-android-')
+        working-directory: android
+        run: ./gradlew bundleRelease
+
+      - name: apk 빌드
+        if: startsWith(github.ref_name, 'apk-android-')
+        working-directory: android
+        run: ./gradlew assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref_name, 'apk-android-')
+        with:
+          name: moabom-apk-${{ github.run_number }}
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref_name, 'build-android-') || startsWith(github.ref_name, 'submit-android-')
+        with:
+          name: moabom-aab-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      # 주의: 새 앱의 "맨 처음" 업로드는 Play Console에서 손으로 해야 한다(구글 규칙). 그 뒤부터 이 단계가 된다.
+      # 트랙은 내부 테스트(internal). 나중에 비공개 테스트(closed testing)로 바꾸려면 track을 alpha로 바꾼다.
+      - name: Google Play 업로드 (submit 태그만)
+        if: startsWith(github.ref_name, 'submit-android-')
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.jae99.moabom
+          releaseFiles: android/app/build/outputs/bundle/release/*.aab
+          track: internal
+          status: completed
+
+      - name: 키스토어 지우기
+        if: always()
+        run: rm -f "$ANDROID_KEYSTORE_PATH"
