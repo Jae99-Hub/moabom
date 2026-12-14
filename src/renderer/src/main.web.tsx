@@ -15,6 +15,9 @@ import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
 import { kvInit } from './utils/kv'
 import { isNativeApp } from './utils/platform'
+import { kvGet, kvSet } from './utils/kv'
+import { installNativeAuthListener, shouldShowAppleHint, APPLE_HINT_TEXT, APPLE_HINT_KEY } from './native/nativeAuth'
+import { installNativeShell } from './native/nativeShell'
 
 // 화면 오류만 보고 (성능 추적·화면 녹화 없음, 개발 중엔 보내지 않음).
 // 주소의 검색어·로그인 코드·계정 id는 지우고 보낸다.
@@ -200,6 +203,23 @@ async function bootstrap() {
   }
 }
 
+if (isNativeApp()) {
+  installNativeAuthListener()
+  installNativeShell()
+  // Apple로 처음 들어온 빈 계정이면 Google로 쓰던 기록이 있을 수 있다고 한 번 알려 준다
+  window.addEventListener('moabom:first-loaded', () => {
+    void supabase?.auth.getSession().then(({ data: { session } }) => {
+      if (!shouldShowAppleHint({
+        provider: session?.user.app_metadata?.provider,
+        itemCount: useStore.getState().itemList.length,
+        alreadyShown: kvGet(APPLE_HINT_KEY) === '1',
+      })) return
+      kvSet(APPLE_HINT_KEY, '1')
+      showToast(APPLE_HINT_TEXT, undefined, 10000)
+    })
+  })
+}
+
 bootstrap()
 
 // ── 새 버전 알림 ──────────────────────────────────────────────
@@ -226,7 +246,7 @@ async function checkForNewVersion(): Promise<void> {
   } catch { /* 오프라인 — 다음에 */ }
 }
 
-if (import.meta.env.PROD) {
+if (import.meta.env.PROD && !isNativeApp()) {
   document.addEventListener('visibilitychange', () => { void checkForNewVersion() })
   window.addEventListener('focus', () => { void checkForNewVersion() })
   setInterval(() => { void checkForNewVersion() }, 30 * 60_000)

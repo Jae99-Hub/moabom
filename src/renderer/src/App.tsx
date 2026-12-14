@@ -50,7 +50,9 @@ export default function App() {
   useEffect(() => {
     const isFirst = !firstLoadSettled
     firstLoadSettled = true
-    fetchAll().catch((e) => {
+    fetchAll().then(() => {
+      if (isFirst) window.dispatchEvent(new CustomEvent('moabom:first-loaded'))
+    }).catch((e) => {
       console.error('첫 불러오기 실패:', e)
       // 웹·앱은 이 신호로 서버 멈춤/인터넷 끊김 안내를 띄운다 (데스크톱은 듣는 곳이 없음)
       if (isFirst) window.dispatchEvent(new CustomEvent('moabom:load-failed', { detail: e }))

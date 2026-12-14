@@ -1,5 +1,6 @@
 // 로그인·로그아웃 — 로그인 화면과 설정 창이 같은 코드를 쓰도록 한 곳에
 import { supabase, isSupabaseConfigured } from './supabaseClient'
+import { isNativeApp, nativePlatform, SITE_ORIGIN } from '../utils/platform'
 
 export type InAppBrowser = 'kakao' | 'android' | 'ios'
 
@@ -26,16 +27,24 @@ export function externalBrowserUrl(kind: InAppBrowser, href: string): string | n
 export async function startGoogleSignIn(): Promise<string | null> {
   if (!isSupabaseConfigured || !supabase) return '로그인을 쓸 수 없는 환경이에요.'
   const desktop = !!window.authBridge
+  const app = isNativeApp()
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: desktop ? 'http://localhost:3000' : window.location.origin,
-      skipBrowserRedirect: desktop,
+      redirectTo: app ? 'moabom://auth-callback' : desktop ? 'http://localhost:3000' : window.location.origin,
+      skipBrowserRedirect: desktop || app,
       queryParams: { prompt: 'select_account' },
     },
   })
   if (error) return `잠시 뒤 다시 시도해 주세요. (${error.message})`
-  if (desktop) {
+  if (app) {
+    // 앱: 앱 안 브라우저로 열고, 끝나면 moabom://auth-callback으로 돌아온다 (native/nativeAuth.ts가 받음)
+    if (!data.url) return '로그인 주소를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+    try {
+      const { Browser } = await import('@capacitor/browser')
+      await Browser.open({ url: data.url })
+    } catch { return '브라우저를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.' }
+  } else if (desktop) {
     if (!data.url) return '로그인 주소를 받지 못했어요. 잠시 뒤 다시 시도해 주세요.'
     try { await window.authBridge!.openExternal(data.url) } catch { return '브라우저를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.' }
   }
@@ -48,8 +57,49 @@ export async function signOutHere(): Promise<void> {
   await supabase.auth.signOut({ scope: 'local' })
 }
 
-/** Apple 로그인 때 받은 일회용 코드를 새로 받아 온다 (계정 삭제 때 Apple 연결을 끊는 데 씀).
- *  아이폰 앱 연결(Task 10)에서 채운다 — 그 전에는 쓸 수 없다 */
+const APPLE_CLIENT_ID = 'com.jae99.moabom'
+
+const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+
+/** 원래 nonce(Supabase에 줌)와 그 SHA-256(Apple에 줌) */
+async function makeNonce(): Promise<{ raw: string; hashed: string }> {
+  const raw = toHex(crypto.getRandomValues(new Uint8Array(16)))
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
+  return { raw, hashed: toHex(new Uint8Array(digest)) }
+}
+
+async function appleAuthorize(hashedNonce: string) {
+  const { SignInWithApple } = await import('@capacitor-community/apple-sign-in')
+  const { response } = await SignInWithApple.authorize({
+    clientId: APPLE_CLIENT_ID,
+    redirectURI: SITE_ORIGIN, // 아이폰 앱에서는 쓰이지 않지만 필수 칸
+    scopes: 'email name',
+    nonce: hashedNonce,
+  })
+  return response
+}
+
+/** Apple 로그인(아이폰 앱 전용). 실패하면 보여 줄 문구, 성공하면 null. 직접 취소한 것은 문구 없이 null */
+export async function startAppleSignIn(): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase) return '로그인을 쓸 수 없는 환경이에요.'
+  if (nativePlatform() !== 'ios') return '아이폰 앱에서만 쓸 수 있어요.'
+  try {
+    const { raw, hashed } = await makeNonce()
+    const r = await appleAuthorize(hashed)
+    const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: r.identityToken, nonce: raw })
+    if (error) return `잠시 뒤 다시 시도해 주세요. (${error.message})`
+    return null
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (/cancel/i.test(msg) || (e as { code?: string })?.code === '1001') return null // 사용자가 닫음
+    return `잠시 뒤 다시 시도해 주세요. (${msg})`
+  }
+}
+
+/** Apple 로그인 때 받은 일회용 코드를 새로 받아 온다 (계정 삭제 때 Apple 연결을 끊는 데 씀) */
 export async function getAppleAuthorizationCode(): Promise<string> {
-  throw new Error('아이폰 앱에서만 쓸 수 있어요')
+  if (nativePlatform() !== 'ios') throw new Error('아이폰 앱에서만 쓸 수 있어요')
+  const { hashed } = await makeNonce()
+  const r = await appleAuthorize(hashed)
+  return r.authorizationCode
 }
