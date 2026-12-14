@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { useStorePick } from './store/useStore'
 import { useAnthology } from './store/useAnthology'
 import Header from './components/Header'
@@ -18,7 +18,9 @@ import TrashModal from './components/TrashModal'
 import OnboardingTour from './components/OnboardingTour'
 import DialogHost from './components/DialogHost'
 import ShopShell from './components/shop/ShopShell'
+import TypePicker from './components/TypePicker'
 import { useLook } from './utils/look'
+import { hasChosenTypes } from './utils/visibleTypes'
 
 // 작품집은 '작품집 사용'이 켜져 있을 때만 (기본 켜짐) — 끈 사람은 화면 코드를 불러오지도 않는다
 const AnthologyScreen = lazy(() => import('./components/anthology/AnthologyScreen'))
@@ -48,14 +50,18 @@ export default function App() {
     void useAnthology.getState().load({ fresh: true })
   }, [])
 
+  // 앱에서 처음 열면 갈래부터 고른다 — 투어는 '시작하기'를 누른 뒤에 (웹·데스크톱은 늘 고른 것으로 본다)
+  const [typesChosen, setTypesChosen] = useState(hasChosenTypes)
+
   // 첫 실행 시 사용법 투어 자동 시작 (레이아웃 안정화 후)
   useEffect(() => {
+    if (!typesChosen) return
     let done = true
     try { done = localStorage.getItem('onboarding_done') === '1' } catch { /* ignore */ }
     if (done) return
     const t = setTimeout(() => openTour(), 600)
     return () => clearTimeout(t)
-  }, [])
+  }, [typesChosen])
 
   return (
     <ErrorBoundary>
@@ -90,6 +96,7 @@ export default function App() {
         <TrashModal />
         <OnboardingTour />
         <DialogHost />
+        {!typesChosen && <TypePicker onDone={() => setTypesChosen(true)} />}
       </div>
     </ErrorBoundary>
   )

@@ -7,6 +7,9 @@ import { useFocusTrap } from '../hooks/useFocusTrap'
 import { startGoogleSignIn, signOutHere } from '../api/auth'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
+import { TypeChips } from './TypePicker'
+import { isNativeApp } from '../utils/platform'
+import { useVisibleTypes } from '../utils/visibleTypes'
 import { setLook, useLook, setPalette, usePalette } from '../utils/look'
 
 const isWebEnv =
@@ -74,6 +77,9 @@ function Row({ label, desc, children, tone }: {
 export default function SettingsModal() {
   const { isSettingsOpen, closeSettings, syncStatus, setSyncStatus, triggerSync, openTour, fetchAll, theme, toggleTheme } =
     useStorePick('isSettingsOpen', 'closeSettings', 'syncStatus', 'setSyncStatus', 'triggerSync', 'openTour', 'fetchAll', 'theme', 'toggleTheme')
+
+  const native = isNativeApp()
+  const visibleTypes = useVisibleTypes()
 
   // 로그인한 계정 (데스크톱은 동기화 서비스, 웹은 Supabase에서 읽음)
   const [account, setAccount] = useState<{ email: string; name: string }>({ email: '', name: '' })
@@ -493,6 +499,11 @@ export default function SettingsModal() {
                   <button className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => theme !== 'dark' && toggleTheme()}>어둡게</button>
                 </div>
               </Row>
+              {native && (
+                <Row label="보이는 갈래" desc="이 휴대폰에서 보일 종류예요. 끈 종류의 기록은 지워지지 않아요">
+                  <TypeChips value={visibleTypes} />
+                </Row>
+              )}
               <Row label="모양" desc={look === 'bookshop' ? '왼쪽에 종류와 갈래, 가운데에 표지 선반이 있는 새 화면이에요' : '예전 화면이에요. 새 화면으로 바꿔도 기록은 그대로예요'}>
                 <div className="st-segment" role="group" aria-label="화면 모양">
                   <button className={look === 'bookshop' ? 'active' : ''} aria-pressed={look === 'bookshop'} onClick={() => setLook('bookshop')}>새 화면</button>

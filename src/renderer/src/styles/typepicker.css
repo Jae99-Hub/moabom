@@ -1,0 +1,44 @@
+/* 갈래 고르기 — 첫 실행 전체 화면과 설정 줄. 색은 앱 공통 변수만 쓴다(새 화면·예전 화면, 밝게·어둡게 모두 이미 정해져 있다). */
+.tp-screen {
+  position: fixed; inset: 0; z-index: 1200; display: flex; flex-direction: column;
+  background: var(--bg-primary); color: var(--text-primary);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  overflow-y: auto;
+}
+.tp-inner { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; padding: 56px 20px 24px; display: flex; flex-direction: column; justify-content: center; }
+.tp-title { margin: 0; font-size: 26px; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; }
+.tp-sub { margin: 8px 0 28px; font-size: 14px; line-height: 1.5; color: var(--text-secondary); }
+.tp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tp-card {
+  position: relative; min-height: 112px; padding: 16px 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  border: 1.5px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg-card); color: var(--text-secondary);
+  font-family: inherit; font-size: 16px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tp-card:hover { background: var(--bg-hover); }
+.tp-card.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text-primary); box-shadow: 0 0 0 1px var(--accent); }
+.tp-check {
+  position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--border);
+}
+.tp-card.on .tp-check { background: var(--accent); border-color: var(--accent); color: var(--s-on-green, #fff); }
+.tp-name { line-height: 1.2; }
+.tp-foot { width: 100%; max-width: 440px; margin: 0 auto; padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
+.tp-start {
+  width: 100%; min-height: 52px; border: none; border-radius: 999px; background: var(--accent); color: var(--s-on-green, #fff);
+  font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+}
+.tp-start:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* 설정 줄 — 네 개 단추. 좁은 화면에서는 줄이 바뀌고 단추가 한 줄을 가득 채운다 */
+.tp-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tp-chip {
+  min-height: 44px; min-width: 56px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 1.5px solid var(--border); border-radius: 999px; background: var(--bg-primary); color: var(--text-secondary);
+  font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.tp-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text-primary); }
+@media (max-width: 640px) {
+  .st-row-actions:has(> .tp-chips) { width: 100%; }
+  .st-row .tp-chips { width: 100%; flex-wrap: nowrap; justify-content: stretch; }
+  .st-row .tp-chip { flex: 1 1 0; padding: 0 6px; }
+}
