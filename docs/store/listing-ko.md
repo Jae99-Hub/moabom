@@ -74,20 +74,21 @@
 
 ## 사용자가 콘솔·대시보드에서 할 일 (이미 알려진 것)
 
-- [ ] Supabase > Authentication > URL Configuration > Redirect URLs에 `moabom://auth-callback` 추가
-- [ ] Supabase > Authentication > Providers > Apple: Client ID를 `com.jae99.moabom`으로 설정
+- [x] Supabase > Authentication > URL Configuration > Redirect URLs에 `moabom://auth-callback` 추가 (2026-12-14)
+- [x] Supabase > Authentication > Providers > Apple: 켜고 Client ID를 `com.jae99.moabom`으로 설정 (2026-12-14, 앱 안 로그인만 써서 Secret Key는 비워 둠)
 - [ ] Apple Developer에서 com.jae99.moabom에 Sign in with Apple 기능 켜기
   (Certificates, Identifiers & Profiles > Identifiers > `com.jae99.moabom` > Sign In with Apple 체크 > Save).
   앱에는 `ios/App/App/App.entitlements`로 이 기능을 쓴다고 적어 뒀어요. 켜지 않으면 아이폰에서 Apple 로그인·Apple 계정 삭제가 실패해요.
 - [ ] Vercel 프로젝트 > Settings > Environment Variables (Production)에 아래 6개 넣기. `api/apple-revoke.js`가 읽는 이름 그대로예요.
+  두 프로젝트(moabom-app, moabom) 모두에 넣고, 다 넣은 뒤 `npm run deploy:web`으로 한 번 다시 올려야 적용돼요.
   없으면 아이폰에서 Apple로 로그인한 계정을 지울 때 "Apple 연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요."가 뜨고 계정은 지워지지 않아요
   (서버는 "아직 준비되지 않았어요"라고 답하지만 앱은 그 문구 대신 이 문구를 보여 줘요).
   - `APPLE_TEAM_ID` — Apple 개발자 팀 ID (10자리)
   - `APPLE_KEY_ID` — Sign in with Apple을 켠 키(Keys)의 ID
   - `APPLE_PRIVATE_KEY` — 그 키 파일(.p8) 내용 전체
-  - `APPLE_CLIENT_ID` — 꼭 `com.jae99.moabom` (앱 번들 ID. Services ID가 아님)
-  - `VITE_SUPABASE_URL` — Supabase 프로젝트 주소 (로그인 확인에 씀)
-  - `VITE_SUPABASE_ANON_KEY` — Supabase anon 공개 키
+  - `APPLE_CLIENT_ID` — 꼭 `com.jae99.moabom` (앱 번들 ID. Services ID가 아님) — 두 프로젝트 모두 넣음(2026-12-14)
+  - `VITE_SUPABASE_URL` — Supabase 프로젝트 주소 (로그인 확인에 씀) — 두 프로젝트 모두 있음(2026-12-14)
+  - `VITE_SUPABASE_ANON_KEY` — Supabase anon 공개 키 — moabom-app에는 있음, **moabom(moabom-app.vercel.app) 프로젝트에 추가 필요**
 - [ ] GitHub 리포 Secrets 11개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`,
   `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON`
