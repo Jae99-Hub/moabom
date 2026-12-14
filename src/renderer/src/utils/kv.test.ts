@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('./report', () => ({ reportProblem: vi.fn() }))
+vi.mock('../store/dialogs', () => ({ showToast: vi.fn() }))
 import { reportProblem } from './report'
-import { __setKvBackend, kvInit, kvGet, kvSet, kvRemove, kvFlush, type KvBackend } from './kv'
+import { showToast } from '../store/dialogs'
+import { __setKvBackend, kvInit, kvGet, kvSet, kvRemove, kvFlush, SAVE_FAIL_TEXT, type KvBackend } from './kv'
 
 function memory(initial: Record<string, string> = {}) {
   const save = vi.fn(async (_k: string, _v: string | null) => {})
@@ -10,7 +12,7 @@ function memory(initial: Record<string, string> = {}) {
 }
 
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { __setKvBackend(null); vi.useRealTimers() })
+afterEach(() => { __setKvBackend(null); vi.useRealTimers(); vi.mocked(showToast).mockClear() })
 
 describe('기기 저장소 겹', () => {
   it('kvGet after kvSet returns the value immediately', () => {
@@ -116,6 +118,20 @@ describe('기기 저장소 겹', () => {
     await kvInit()
     expect(loadAll).toHaveBeenCalledTimes(1)
     expect(kvGet('x')).toBe('2')
+  })
+
+  it('saves that keep failing tell the user once (not on a single quick retry)', async () => {
+    const save = vi.fn<(k: string, v: string | null) => Promise<void>>().mockRejectedValue(new Error('disk'))
+    __setKvBackend({ loadAll: async () => ({}), save })
+    kvSet('a', '1')
+    await vi.advanceTimersByTimeAsync(400) // 1번째 실패
+    expect(showToast).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1100) // 2번째 실패
+    expect(showToast).toHaveBeenCalledTimes(1)
+    expect(showToast).toHaveBeenCalledWith(SAVE_FAIL_TEXT, undefined, 10000)
+    await vi.advanceTimersByTimeAsync(40000) // 계속 실패해도 다시 띄우지 않음
+    expect(showToast).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls.length).toBeGreaterThan(2) // 계속 다시 시도함
   })
 
   it('kvInit rejects when the backend cannot read, and can be tried again', async () => {

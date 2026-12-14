@@ -4,6 +4,7 @@
 //     쓰기는 키마다 300ms 묶어서 파일로 보낸다.
 import { isNativeApp } from './platform'
 import { reportProblem } from './report'
+import { showToast } from '../store/dialogs'
 
 export interface KvBackend {
   loadAll(): Promise<Record<string, string>>
@@ -26,7 +27,9 @@ const CORRUPT_RE = /\.corrupt-\d+\.json$/
 // 저장하는 값은 모두 JSON 글자다 (webApi의 anonSave, visibleTypes, '1').
 //  - 읽기: 폴더가 아예 없을 때만 '저장된 것 없음'. 그 밖에 못 읽으면 실패로 알린다
 //    (빈 목록으로 열면 다음 저장이 예전 기록을 덮어써 버림)
-//  - 쓰기: 임시 파일에 다 쓴 뒤 이름을 바꾼다 (쓰는 도중 앱이 꺼져도 예전 파일은 온전함)
+//  - 쓰기: 임시 파일(<키>.json.tmp)에 다 쓴 뒤 이름을 바꾼다 (쓰는 도중 앱이 꺼져도 예전 파일은 온전함).
+//    이름 바꾸기가 기존 파일을 덮지 못하는 기기도 있을 수 있어, 실패하면 기존 파일을 지우고 한 번 더 바꾼다.
+//    그 사이에 앱이 꺼지면 다음에 열 때 임시 파일에서 되살린다
 //  - JSON으로 읽히지 않는 파일은 덮어쓰기 전에 kv/<키>.corrupt-<시각>.json으로 남겨 둔다
 export function createFileBackend(): KvBackend {
   const file = (key: string): string => `${DIR}/${encodeURIComponent(key)}.json`
@@ -50,10 +53,13 @@ export function createFileBackend(): KvBackend {
         const r = await Filesystem.readFile({ path: `${DIR}/${name}`, directory: Directory.Data, encoding: Encoding.UTF8 })
         return typeof r.data === 'string' ? r.data : await r.data.text()
       }
+      const parses = (t: string): boolean => { try { JSON.parse(t); return true } catch { return false } }
+      const mainOk = new Map<string, boolean>() // 키 파일 이름 → JSON으로 읽혔는지
       for (const name of names) {
         if (!name.endsWith('.json') || CORRUPT_RE.test(name)) continue // 임시(.json.tmp)·망가진 파일 사본은 건너뜀
         const text = await read(name) // 못 읽으면 그대로 실패 (건너뛰면 그 기록이 빈 것으로 보임)
-        try { JSON.parse(text) } catch {
+        mainOk.set(name, parses(text))
+        if (!mainOk.get(name)) {
           // 망가진 파일 — 같은 내용의 사본이 아직 없을 때만 남겨 둔다 (앱을 열 때마다 쌓이지 않게)
           const prefix = `${name.slice(0, -5)}.corrupt-`
           let saved = false
@@ -66,19 +72,46 @@ export function createFileBackend(): KvBackend {
         }
         out[decodeURIComponent(name.slice(0, -5))] = text
       }
+      // 남은 임시 파일: 키 파일이 있으면 지난 저장의 찌꺼기(지움), 없으면 '지우고 다시 바꾸기' 사이에 꺼진 것(되살림)
+      for (const name of names) {
+        if (!name.endsWith('.json.tmp')) continue
+        const main = name.slice(0, -4)
+        if (main.includes('.corrupt-')) continue
+        if (mainOk.has(main)) {
+          // 키 파일이 망가졌으면 임시 파일도 남겨 둔다 (어느 쪽이 맞는지 모름 — 키로는 쓰지 않음)
+          if (mainOk.get(main)) {
+            try { await Filesystem.deleteFile({ path: `${DIR}/${name}`, directory: Directory.Data }) } catch { /* 다음에 다시 */ }
+          }
+          continue
+        }
+        const text = await read(name) // 키 파일이 없는데 임시 파일도 못 읽으면 실패로 알린다 (기록이 거기 있을 수 있음)
+        if (!parses(text)) continue // 처음 쓰다 꺼진 반쪽짜리 — 키로 쓰지 않고 파일은 그대로 둔다
+        out[decodeURIComponent(main.slice(0, -5))] = text
+        try { await Filesystem.rename({ from: `${DIR}/${name}`, to: `${DIR}/${main}`, directory: Directory.Data }) } catch { /* 다음 저장이나 다음 실행 때 다시 */ }
+      }
       return out
     },
     async save(key, value) {
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+      const tmp = `${file(key)}.tmp`
+      // 지우기: 이미 없으면 괜찮음, 그 밖의 실패는 다시 시도하도록 알린다
+      const remove = async (path: string): Promise<void> => {
+        try { await Filesystem.deleteFile({ path, directory: Directory.Data }) } catch (e) { if (!isNotFoundError(e)) throw e }
+      }
       if (value === null) {
-        try { await Filesystem.deleteFile({ path: file(key), directory: Directory.Data }) } catch (e) {
-          if (!isNotFoundError(e)) throw e // 이미 없으면 괜찮음, 그 밖의 실패는 다시 시도하도록 알린다
-        }
+        // 임시 파일부터 — 키 파일만 지우고 임시 파일이 남으면 다음 실행 때 지운 기록이 되살아난다
+        await remove(tmp)
+        await remove(file(key))
         return
       }
-      const tmp = `${file(key)}.tmp`
       await Filesystem.writeFile({ path: tmp, directory: Directory.Data, data: value, encoding: Encoding.UTF8, recursive: true })
-      await Filesystem.rename({ from: tmp, to: file(key), directory: Directory.Data })
+      try {
+        await Filesystem.rename({ from: tmp, to: file(key), directory: Directory.Data })
+      } catch {
+        // 기존 파일을 덮지 못하는 경우 — 지우고 한 번만 더. 또 실패하면 알린다 (다시 시도는 저장 줄이 맡음)
+        await remove(file(key))
+        await Filesystem.rename({ from: tmp, to: file(key), directory: Directory.Data })
+      }
     },
   }
 }
@@ -99,6 +132,7 @@ export function __setKvBackend(b: KvBackend | null): void {
   tails.clear()
   failures.clear()
   queued.clear()
+  warned = false
   initPromise = null
 }
 
@@ -135,6 +169,8 @@ const RETRY_MS = [1000, 5000, 30000] // 저장이 실패하면 이 간격으로 
 const tails = new Map<string, Promise<void>>() // 키마다 진행 중인 저장의 꼬리 — 같은 키는 차례대로
 const failures = new Map<string, number>()
 const queued = new Map<string, number>() // 키마다 마지막으로 줄에 세운 저장의 번호 (실패한 옛 저장을 가려내려고)
+let warned = false // 저장 실패를 사용자에게 알렸는지 (실패가 이어지는 동안 한 번만)
+export const SAVE_FAIL_TEXT = '이 휴대폰에 기록을 저장하지 못하고 있어요. 계속 다시 시도할게요. 저장 공간이 넉넉한지 확인하고, 앱을 끄기 전에 잠시 기다려 주세요.'
 
 function schedule(b: KvBackend, key: string, delay = BATCH_MS): void {
   const old = timers.get(key)
@@ -156,6 +192,7 @@ function writeOut(b: KvBackend, key: string): Promise<void> {
     try {
       await b.save(key, v)
       failures.delete(key)
+      if (failures.size === 0) warned = false
     } catch (e) {
       // 뒤에 더 새 저장이 줄 서 있으면 그것이 최신을 쓰므로 옛 값을 되살리지 않는다.
       // 내가 마지막이면 메모리가 들고 있는 현재 값을 다시 시도 (되돌려 쓸 옛 값이 아님)
@@ -164,6 +201,8 @@ function writeOut(b: KvBackend, key: string): Promise<void> {
       const n = failures.get(key) ?? 0
       failures.set(key, n + 1)
       reportProblem('기기 저장소 쓰기', e)
+      // 한 번은 곧 다시 시도해 조용히 넘기고, 두 번 연달아 실패하면 알린다 (안 알리면 기록이 사라질 수 있는 줄 모름)
+      if (n + 1 >= 2 && !warned) { warned = true; showToast(SAVE_FAIL_TEXT, undefined, 10000) }
       if (!timers.has(key)) schedule(b, key, RETRY_MS[Math.min(n, RETRY_MS.length - 1)])
     }
   })
