@@ -14,7 +14,7 @@
 | 지원 URL | https://moabom-app.vercel.app |
 | 개인정보처리방침 URL | https://moabom-app.vercel.app/privacy.html |
 | 계정 삭제 안내 URL (Play 필수) | https://moabom-app.vercel.app/delete-account.html |
-| 연락처 이메일 | [연락처 이메일] |
+| 연락처 이메일 | bobq369@gmail.com |
 | 판매 지역 | 대한민국 |
 
 ## 소개 (긴 설명)
@@ -94,7 +94,7 @@
 - [ ] Google Play는 첫 업로드를 Play Console에서 손으로 한다 (그 뒤부터 `submit-android-*` 태그로 자동 제출)
 - [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수) 실행.
   ⑥(서버 깨우기 함수)은 선택이에요. 지금은 `keepalive.yml`이 표를 읽어서 깨우므로 실행하지 않아도 돼요.
-- [ ] `public/privacy.html`·`public/delete-account.html`의 `[운영자 이름]`, `[연락처 이메일]`, Supabase 서버 위치 확인 칸을 채우고 웹 배포
+- [x] `public/privacy.html`·`public/delete-account.html`의 운영자 이름·연락처 이메일·Supabase 서버 위치(서울) 채움 → 웹 배포 남음
 - [ ] 두 HTML이 웹에 올라간 뒤 주소(`/privacy.html`, `/delete-account.html`)가 열리는지 확인한 다음 스토어에 제출
 
 ### 순서 (꼭 이 차례로)
