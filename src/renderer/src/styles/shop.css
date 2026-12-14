@@ -377,7 +377,9 @@ html[data-look='bookshop'] ::selection { background: color-mix(in srgb, var(--ac
 html[data-look='bookshop'] input,
 html[data-look='bookshop'] textarea { caret-color: var(--accent); }
 
-html[data-look='bookshop'] .btn-primary { background: var(--accent); box-shadow: none; }
+/* 어두운 화면에서는 강조색이 밝아지므로 글자색도 강조색에 맞춘 색(--s-on-green)을 쓴다 */
+html[data-look='bookshop'] .btn-primary { background: var(--accent); color: var(--s-on-green); box-shadow: none; }
+html[data-look='bookshop'] .st-btn.primary { color: var(--s-on-green); }
 html[data-look='bookshop'] .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover); opacity: 1; box-shadow: none; transform: none;
 }
