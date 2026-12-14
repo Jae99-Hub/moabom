@@ -117,4 +117,44 @@ describe('기기 저장소 겹', () => {
     expect(loadAll).toHaveBeenCalledTimes(1)
     expect(kvGet('x')).toBe('2')
   })
+
+  it('failed older save does not overwrite a newer value', async () => {
+    const disk: Record<string, string> = {}
+    const fails: ((e: Error) => void)[] = []
+    let first = true
+    const save = vi.fn(async (k: string, v: string | null) => {
+      if (first) { first = false; await new Promise<void>((_, rej) => fails.push(rej)); return }
+      disk[k] = String(v)
+    })
+    __setKvBackend({ loadAll: async () => ({}), save })
+    kvSet('a', '1')
+    await vi.advanceTimersByTimeAsync(400) // 1 저장 중
+    kvSet('a', '2')
+    await vi.advanceTimersByTimeAsync(400) // 2는 줄에 섬
+    fails[0](new Error('disk'))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(disk.a).toBe('2')
+    expect(save.mock.calls.map((c) => c[1])).toEqual(['1', '2'])
+  })
+
+  it('newer save also failing still ends with the newest value written', async () => {
+    const disk: Record<string, string> = {}
+    let calls = 0
+    const rejects: ((e: Error) => void)[] = []
+    const save = vi.fn(async (k: string, v: string | null) => {
+      calls++
+      if (calls <= 2) { await new Promise<void>((_, rej) => rejects.push(rej)); return }
+      disk[k] = String(v)
+    })
+    __setKvBackend({ loadAll: async () => ({}), save })
+    kvSet('a', '1')
+    await vi.advanceTimersByTimeAsync(400)
+    kvSet('a', '2')
+    await vi.advanceTimersByTimeAsync(400)
+    rejects[0](new Error('disk'))
+    await vi.advanceTimersByTimeAsync(0)
+    rejects[1](new Error('disk'))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(disk.a).toBe('2')
+  })
 })

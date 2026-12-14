@@ -59,6 +59,7 @@ export function __setKvBackend(b: KvBackend | null): void {
   timers.clear()
   tails.clear()
   failures.clear()
+  queued.clear()
   initPromise = null
 }
 
@@ -87,6 +88,7 @@ export function kvGet(key: string): string | null {
 const RETRY_MS = [1000, 5000, 30000] // 저장이 실패하면 이 간격으로 다시 (마지막 간격을 계속 반복)
 const tails = new Map<string, Promise<void>>() // 키마다 진행 중인 저장의 꼬리 — 같은 키는 차례대로
 const failures = new Map<string, number>()
+const queued = new Map<string, number>() // 키마다 마지막으로 줄에 세운 저장의 번호 (실패한 옛 저장을 가려내려고)
 
 function schedule(b: KvBackend, key: string, delay = BATCH_MS): void {
   const old = timers.get(key)
@@ -102,13 +104,17 @@ function writeOut(b: KvBackend, key: string): Promise<void> {
   if (!pending.has(key)) return tails.get(key) ?? Promise.resolve()
   const v = pending.get(key) ?? null
   pending.delete(key)
+  const mine = (queued.get(key) ?? 0) + 1
+  queued.set(key, mine)
   const run = (tails.get(key) ?? Promise.resolve()).then(async () => {
     try {
       await b.save(key, v)
       failures.delete(key)
     } catch (e) {
-      // 값이 메모리에만 남지 않게 되돌려 두고 다시 시도 (더 새 값이 있으면 그것을 보냄)
-      if (!pending.has(key)) pending.set(key, v)
+      // 뒤에 더 새 저장이 줄 서 있으면 그것이 최신을 쓰므로 옛 값을 되살리지 않는다.
+      // 내가 마지막이면 메모리가 들고 있는 현재 값을 다시 시도 (되돌려 쓸 옛 값이 아님)
+      if (queued.get(key) !== mine) return
+      if (!pending.has(key)) pending.set(key, cache.get(key) ?? null)
       const n = failures.get(key) ?? 0
       failures.set(key, n + 1)
       reportProblem('기기 저장소 쓰기', e)
