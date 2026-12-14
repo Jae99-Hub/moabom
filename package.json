@@ -11,6 +11,8 @@
     "package:mac": "electron-vite build && electron-builder --mac",
     "dev:web": "vite --config vite.web.config.ts",
     "build:web": "vite build --config vite.web.config.ts",
+    "build:app": "vite build --config vite.web.config.ts --mode app --outDir dist/app && cap sync",
+    "app:android": "npm run build:app && cap run android",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "check": "npm run typecheck && npm run test",

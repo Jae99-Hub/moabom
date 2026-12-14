@@ -14,6 +14,7 @@ import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
 import { kvInit } from './utils/kv'
+import { isNativeApp } from './utils/platform'
 
 // 화면 오류만 보고 (성능 추적·화면 녹화 없음, 개발 중엔 보내지 않음).
 // 주소의 검색어·로그인 코드·계정 id는 지우고 보낸다.
@@ -232,7 +233,7 @@ if (import.meta.env.PROD) {
 }
 
 // 휴대폰·PC에서 앱처럼 설치하고, 인터넷이 잠깐 끊겨도 화면은 열리게 (배포판에서만)
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && !isNativeApp()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* 지원하지 않는 환경은 그냥 웹으로 */ })
   })

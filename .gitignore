@@ -12,3 +12,9 @@ out/
 
 # 예전 모바일 앱 폴더의 로컬 잔여물 (코드는 archive/mobile 브랜치)
 mobile/
+
+# 모바일 앱 (Capacitor) 빌드 잔여물
+ios/App/Pods
+android/.gradle
+android/app/build
+dist/app
