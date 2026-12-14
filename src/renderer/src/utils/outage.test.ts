@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { classifyOutage, checkOutage } from './outage'
 
 const cfg = { url: 'https://x.supabase.co', anonKey: 'k' }
@@ -19,6 +19,21 @@ describe('classifyOutage', () => {
 })
 
 describe('checkOutage', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  it('navigator.onLine이 false면 바로 offline (요청 없이)', async () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    const f = vi.fn(ok) as unknown as typeof fetch
+    expect(await checkOutage(f, cfg)).toBe('offline')
+    expect(f).not.toHaveBeenCalled()
+  })
+  it('사용자 헤더 없이 no-cors로 부른다', async () => {
+    const f = vi.fn(ok)
+    await checkOutage(f as unknown as typeof fetch, cfg)
+    for (const [, init] of f.mock.calls as unknown as [string, RequestInit][]) {
+      expect(init.mode).toBe('no-cors')
+      expect(init.headers).toBeUndefined()
+    }
+  })
   it('supabase는 reject, manifest는 200이면 server-down', async () => {
     const f = ((u: string) => (String(u).includes('/auth/v1/health') ? down() : ok())) as unknown as typeof fetch
     expect(await checkOutage(f, cfg)).toBe('server-down')

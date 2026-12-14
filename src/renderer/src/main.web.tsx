@@ -87,6 +87,8 @@ let loadFailedHandled = false
 window.addEventListener('moabom:load-failed', () => {
   if (loadFailedHandled) return
   loadFailedHandled = true
+  // 쓰던 화면(열린 창·불러온 기록)이 있으면 지우지 않는다
+  if (useStore.getState().itemList.length > 0 || document.querySelector('[role="dialog"]')) return
   void showOutageIfAny()
 })
 

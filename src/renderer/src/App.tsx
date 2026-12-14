@@ -26,6 +26,9 @@ import { hasChosenTypes } from './utils/visibleTypes'
 const AnthologyScreen = lazy(() => import('./components/anthology/AnthologyScreen'))
 const AddToAnthologyModal = lazy(() => import('./components/anthology/AddToAnthologyModal'))
 
+// 이 페이지에서 첫 불러오기가 끝난 적이 있는지 — 안내 화면은 맨 처음 불러오기가 실패했을 때만
+let firstLoadSettled = false
+
 export default function App() {
   const { fetchAll, theme, openTour } = useStorePick('fetchAll', 'theme', 'openTour')
   const anthologyOn = useAnthology((s) => s.enabled)
@@ -45,10 +48,12 @@ export default function App() {
 
   // 앱 마운트 시 데이터 로드
   useEffect(() => {
+    const isFirst = !firstLoadSettled
+    firstLoadSettled = true
     fetchAll().catch((e) => {
       console.error('첫 불러오기 실패:', e)
       // 웹·앱은 이 신호로 서버 멈춤/인터넷 끊김 안내를 띄운다 (데스크톱은 듣는 곳이 없음)
-      window.dispatchEvent(new CustomEvent('moabom:load-failed', { detail: e }))
+      if (isFirst) window.dispatchEvent(new CustomEvent('moabom:load-failed', { detail: e }))
     })
     // 작품집: 켠 사람만 불러온다. App은 계정이 바뀔 때마다 새로 그려지므로 그 계정의 작품집으로 처음부터
     void useAnthology.getState().load({ fresh: true })
