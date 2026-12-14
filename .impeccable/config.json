@@ -12,6 +12,26 @@
         ],
         "createdAt": "2026-12-14T05:56:50.570Z",
         "reason": "#faf7f1 is moabom's approved brand background (시안 I, app splash/icon); legal pages match the app"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/**",
+          "ios/App/App/public/**"
+        ],
+        "createdAt": "2026-12-14T06:20:36.054Z",
+        "reason": "git-ignored build copies of dist/app produced by cap sync; source index.css findings are pre-existing and reviewed separately"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/**",
+          "ios/App/App/public/**"
+        ],
+        "createdAt": "2026-12-14T06:20:36.714Z",
+        "reason": "git-ignored build copies of dist/app produced by cap sync; source index.css findings are pre-existing and reviewed separately"
       }
     ]
   }
