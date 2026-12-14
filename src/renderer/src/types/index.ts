@@ -137,7 +137,7 @@ declare global {
         pick: () => Promise<string | null>
       }
       db: {
-        backup: () => Promise<{ success: boolean; path?: string }>
+        backup: () => Promise<{ success: boolean; path?: string; error?: string }>
         restore: () => Promise<{ success: boolean; error?: string }>
       }
       backup: {

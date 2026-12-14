@@ -13,33 +13,72 @@ export interface KvBackend {
 const DIR = 'kv'
 const BATCH_MS = 300
 
-// 앱 전용 파일 저장소 — 웹 번들에 들어가지 않게 필요할 때만 불러온다
-function fileBackend(): KvBackend {
+/** 파일이 없어서 난 오류인지 (그 밖의 오류는 기록이 있어도 못 읽은 것이라 비어 있다고 보면 안 된다) */
+export function isNotFoundError(e: unknown): boolean {
+  const err = e as { code?: unknown; message?: unknown } | null
+  if (err?.code === 'OS-PLUG-FILE-0008') return true
+  return /does not exist|not found|no such file/i.test(String(err?.message ?? ''))
+}
+
+const CORRUPT_RE = /\.corrupt-\d+\.json$/
+
+// 앱 전용 파일 저장소 — 웹 번들에 들어가지 않게 필요할 때만 불러온다.
+// 저장하는 값은 모두 JSON 글자다 (webApi의 anonSave, visibleTypes, '1').
+//  - 읽기: 폴더가 아예 없을 때만 '저장된 것 없음'. 그 밖에 못 읽으면 실패로 알린다
+//    (빈 목록으로 열면 다음 저장이 예전 기록을 덮어써 버림)
+//  - 쓰기: 임시 파일에 다 쓴 뒤 이름을 바꾼다 (쓰는 도중 앱이 꺼져도 예전 파일은 온전함)
+//  - JSON으로 읽히지 않는 파일은 덮어쓰기 전에 kv/<키>.corrupt-<시각>.json으로 남겨 둔다
+export function createFileBackend(): KvBackend {
   const file = (key: string): string => `${DIR}/${encodeURIComponent(key)}.json`
   return {
     async loadAll() {
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
       const out: Record<string, string> = {}
-      let names: string[] = []
+      let names: string[]
       try {
         names = (await Filesystem.readdir({ path: DIR, directory: Directory.Data })).files.map((f) => f.name)
-      } catch { return out } // 폴더가 아직 없음 = 저장된 것이 없음
+      } catch (e) {
+        // 폴더가 정말 없는지 한 번 더 확인 — 없으면 아직 저장한 것이 없음, 있는데 못 읽었으면 실패
+        let missing = isNotFoundError(e)
+        if (!missing) {
+          try { await Filesystem.stat({ path: DIR, directory: Directory.Data }) } catch (se) { missing = isNotFoundError(se) }
+        }
+        if (missing) return out
+        throw e
+      }
+      const read = async (name: string): Promise<string> => {
+        const r = await Filesystem.readFile({ path: `${DIR}/${name}`, directory: Directory.Data, encoding: Encoding.UTF8 })
+        return typeof r.data === 'string' ? r.data : await r.data.text()
+      }
       for (const name of names) {
-        if (!name.endsWith('.json')) continue
-        try {
-          const r = await Filesystem.readFile({ path: `${DIR}/${name}`, directory: Directory.Data, encoding: Encoding.UTF8 })
-          out[decodeURIComponent(name.slice(0, -5))] = typeof r.data === 'string' ? r.data : await r.data.text()
-        } catch { /* 읽지 못한 파일은 건너뜀 */ }
+        if (!name.endsWith('.json') || CORRUPT_RE.test(name)) continue // 임시(.json.tmp)·망가진 파일 사본은 건너뜀
+        const text = await read(name) // 못 읽으면 그대로 실패 (건너뛰면 그 기록이 빈 것으로 보임)
+        try { JSON.parse(text) } catch {
+          // 망가진 파일 — 같은 내용의 사본이 아직 없을 때만 남겨 둔다 (앱을 열 때마다 쌓이지 않게)
+          const prefix = `${name.slice(0, -5)}.corrupt-`
+          let saved = false
+          for (const other of names) {
+            if (other.startsWith(prefix) && CORRUPT_RE.test(other) && (await read(other)) === text) { saved = true; break }
+          }
+          if (!saved) {
+            await Filesystem.writeFile({ path: `${DIR}/${prefix}${Date.now()}.json`, directory: Directory.Data, data: text, encoding: Encoding.UTF8, recursive: true })
+          }
+        }
+        out[decodeURIComponent(name.slice(0, -5))] = text
       }
       return out
     },
     async save(key, value) {
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
       if (value === null) {
-        try { await Filesystem.deleteFile({ path: file(key), directory: Directory.Data }) } catch { /* 이미 없음 */ }
+        try { await Filesystem.deleteFile({ path: file(key), directory: Directory.Data }) } catch (e) {
+          if (!isNotFoundError(e)) throw e // 이미 없으면 괜찮음, 그 밖의 실패는 다시 시도하도록 알린다
+        }
         return
       }
-      await Filesystem.writeFile({ path: file(key), directory: Directory.Data, data: value, encoding: Encoding.UTF8, recursive: true })
+      const tmp = `${file(key)}.tmp`
+      await Filesystem.writeFile({ path: tmp, directory: Directory.Data, data: value, encoding: Encoding.UTF8, recursive: true })
+      await Filesystem.rename({ from: tmp, to: file(key), directory: Directory.Data })
     },
   }
 }
@@ -67,7 +106,7 @@ export function __setKvBackend(b: KvBackend | null): void {
 function backend(): KvBackend | null {
   if (override) return override
   if (!isNativeApp()) return null
-  return (native ??= fileBackend())
+  return (native ??= createFileBackend())
 }
 
 let initPromise: Promise<void> | null = null
@@ -76,7 +115,14 @@ export async function kvInit(): Promise<void> {
   const b = backend()
   if (!b) return
   // 두 번 불려도 한 번만 읽는다 (나중에 읽은 옛 값이 새 값을 덮지 않게)
-  initPromise ??= b.loadAll().then((all) => { for (const [k, v] of Object.entries(all)) cache.set(k, v) })
+  initPromise ??= b.loadAll().then(
+    (all) => { for (const [k, v] of Object.entries(all)) if (!cache.has(k) && !pending.has(k)) cache.set(k, v) },
+    (e) => {
+      initPromise = null // 다시 시도할 수 있게
+      reportProblem('기기 저장소 읽기', e)
+      throw new Error('이 휴대폰에 저장된 기록을 읽지 못했어요. 기록은 지우지 않았어요. 앱을 다시 열어 주세요.')
+    },
+  )
   await initPromise
 }
 

@@ -11,7 +11,7 @@ import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbR
 import type { Anthology } from '../types/anthology'
 import { anthologyOn } from '../utils/anthologySetting'
 import { kvGet, kvSet, kvRemove } from '../utils/kv'
-import { apiUrl } from '../utils/platform'
+import { apiUrl, isNativeApp } from '../utils/platform'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
 const ANON = {
@@ -335,8 +335,22 @@ async function runLimited(tasks: (() => Promise<void>)[], limit = 8): Promise<vo
   if (failed) throw firstError
 }
 
-/** 지금 기록을 JSON 파일로 내려받음 (설정의 '백업'과 백업으로 되돌리기 직전의 안전 백업) */
-async function downloadBackup(userId: string | null, label = '백업'): Promise<void> {
+/** 앱: 파일을 앱 임시 폴더에 쓰고 기기 공유창을 연다. 사용자가 저장할 곳을 고르고 공유창이 끝나야 성공.
+ *  공유창을 닫거나(취소) 실패하면 throw — 저장되지 않았는데 저장했다고 알리지 않게 */
+async function saveBackupFileOnDevice(fileName: string, json: string): Promise<void> {
+  try {
+    const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
+    const { uri } = await Filesystem.writeFile({ path: fileName, directory: Directory.Cache, data: json, encoding: Encoding.UTF8 })
+    await Share.share({ title: '모아봄 백업', files: [uri] })
+  } catch (e) {
+    reportProblem('backup.share', e)
+    throw new Error('백업 파일을 저장하지 못했어요')
+  }
+}
+
+/** 지금 기록을 JSON 파일로 내려받음 (설정의 '백업'과 백업으로 되돌리기 직전의 안전 백업).
+ *  웹은 브라우저 내려받기, 앱은 공유창으로 저장 (앱의 웹뷰는 내려받기를 처리하지 못함) */
+export async function downloadBackup(userId: string | null, label = '백업'): Promise<void> {
   let items: Row[], quotes: Row[]
   if (!userId) {
     items = anonLoad<Row[]>(ANON.items, [])
@@ -350,10 +364,12 @@ async function downloadBackup(userId: string | null, label = '백업'): Promise<
     try { anthologies = await webAnthologies.list() } catch (err) { reportProblem('anthology.backup', err) }
   }
   const json = JSON.stringify({ app: 'moabom', exported_at: nowIso(), items, quotes, ...(anthologies.length ? { anthologies } : {}) }, null, 2)
+  const fileName = `모아봄-${label}-${new Date().toISOString().slice(0, 10)}.json`
+  if (isNativeApp()) { await saveBackupFileOnDevice(fileName, json); return }
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `모아봄-${label}-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = fileName
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -448,6 +464,30 @@ export async function restoreAnthologiesFromBackup(userId: string | null, list: 
     let { error: insertError } = await insert(a.id)
     if (insertError?.code === '23505') ({ error: insertError } = await insert(crypto.randomUUID())) // 다른 계정이 쓰는 번호
     if (insertError) throw insertError
+  }
+}
+
+/** 백업 내용으로 되돌린다. 먼저 지금 기록을 파일로 남기고, 그게 안 되면(실패·공유창 닫음) 아무것도 바꾸지 않는다 */
+export async function restoreFromBackup(userId: string | null, backup: ReturnType<typeof readBackupFile>): Promise<{ success: boolean; error?: string }> {
+  // 되돌리기 전에 지금 기록을 파일로 내려받아 둠 — 잘못 고른 파일로 되돌려도 이 파일로 다시 돌아올 수 있게
+  try { await downloadBackup(userId, '되돌리기-전-백업') } catch { return { success: false, error: 'snapshot-failed' } }
+  try {
+    if (!userId) {
+      anonSave(ANON.items, backup.items)
+      anonSave(ANON.quotes, backup.quotes)
+      const maxId = Math.max(0, ...[...backup.items, ...backup.quotes].map((r) => Number(r.id) || 0))
+      if (maxId > anonLoad<number>(ANON.nextId, 0)) anonSave(ANON.nextId, maxId) // 새 기록 id가 겹치지 않게
+    } else {
+      await restoreCloudFromBackup(userId, backup.items, backup.quotes)
+    }
+    // 작품집이 든 백업이면 작품집도 (실패해도 작품·명대사 되돌리기는 이미 끝남)
+    if (backup.anthologies.length) {
+      try { await restoreAnthologiesFromBackup(userId, backup.anthologies) } catch (err) { reportProblem('anthology.restore', err) }
+    }
+    return { success: true }
+  } catch (err) {
+    console.error('복원 실패:', err)
+    return { success: false, error: 'swap-failed' }
   }
 }
 
@@ -820,7 +860,13 @@ export async function setupWebApi(): Promise<void> {
     anthologies: webAnthologies,
     db: {
       backup: async () => {
-        await downloadBackup(await currentUserId())
+        const userId = await currentUserId()
+        // 앱: 공유창을 닫거나 저장하지 못하면 실패로 알린다 (웹은 예전처럼 throw → 설정 창이 알림)
+        if (isNativeApp()) {
+          try { await downloadBackup(userId) } catch { return { success: false, error: 'not-saved' } }
+          return { success: true }
+        }
+        await downloadBackup(userId)
         return { success: true }
       },
 
@@ -829,27 +875,7 @@ export async function setupWebApi(): Promise<void> {
         if (!file) return { success: false, error: 'read-source' } // 취소
         let backup: ReturnType<typeof readBackupFile>
         try { backup = readBackupFile(await file.text()) } catch { return { success: false, error: 'invalid-db' } }
-        const userId = await currentUserId()
-        // 되돌리기 전에 지금 기록을 파일로 내려받아 둠 — 잘못 고른 파일로 되돌려도 이 파일로 다시 돌아올 수 있게
-        try { await downloadBackup(userId, '되돌리기-전-백업') } catch { return { success: false, error: 'snapshot-failed' } }
-        try {
-          if (!userId) {
-            anonSave(ANON.items, backup.items)
-            anonSave(ANON.quotes, backup.quotes)
-            const maxId = Math.max(0, ...[...backup.items, ...backup.quotes].map((r) => Number(r.id) || 0))
-            if (maxId > anonLoad<number>(ANON.nextId, 0)) anonSave(ANON.nextId, maxId) // 새 기록 id가 겹치지 않게
-          } else {
-            await restoreCloudFromBackup(userId, backup.items, backup.quotes)
-          }
-          // 작품집이 든 백업이면 작품집도 (실패해도 작품·명대사 되돌리기는 이미 끝남)
-          if (backup.anthologies.length) {
-            try { await restoreAnthologiesFromBackup(userId, backup.anthologies) } catch (err) { reportProblem('anthology.restore', err) }
-          }
-          return { success: true }
-        } catch (err) {
-          console.error('복원 실패:', err)
-          return { success: false, error: 'swap-failed' }
-        }
+        return restoreFromBackup(await currentUserId(), backup)
       }
     }
   }

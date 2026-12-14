@@ -1,0 +1,130 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// 앱의 기기 파일 저장소 — 가짜 Filesystem으로 돌린다 (실제 파일에 닿지 않음)
+const fs = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  calls: [] as string[],
+  readdirError: null as unknown,
+  statError: null as unknown,
+  readError: null as unknown,
+  deleteError: null as unknown,
+}))
+
+const notFound = (): Error => Object.assign(new Error('File does not exist.'), { code: 'OS-PLUG-FILE-0008' })
+
+vi.mock('@capacitor/filesystem', () => ({
+  Directory: { Data: 'DATA', Cache: 'CACHE' },
+  Encoding: { UTF8: 'utf8' },
+  Filesystem: {
+    readdir: async ({ path }: { path: string }) => {
+      fs.calls.push(`readdir ${path}`)
+      if (fs.readdirError) throw fs.readdirError
+      const names = [...fs.files.keys()].filter((k) => k.startsWith(`${path}/`)).map((k) => k.slice(path.length + 1))
+      if (names.length === 0) throw notFound()
+      return { files: names.map((name) => ({ name })) }
+    },
+    stat: async ({ path }: { path: string }) => {
+      fs.calls.push(`stat ${path}`)
+      if (fs.statError) throw fs.statError
+      return { type: 'directory', uri: path }
+    },
+    readFile: async ({ path }: { path: string }) => {
+      fs.calls.push(`readFile ${path}`)
+      if (fs.readError) throw fs.readError
+      const v = fs.files.get(path)
+      if (v === undefined) throw notFound()
+      return { data: v }
+    },
+    writeFile: async ({ path, data }: { path: string; data: string }) => {
+      fs.calls.push(`writeFile ${path}`)
+      fs.files.set(path, data)
+      return { uri: `file:///${path}` }
+    },
+    rename: async ({ from, to }: { from: string; to: string }) => {
+      fs.calls.push(`rename ${from} -> ${to}`)
+      const v = fs.files.get(from)
+      if (v === undefined) throw notFound()
+      fs.files.delete(from)
+      fs.files.set(to, v)
+    },
+    deleteFile: async ({ path }: { path: string }) => {
+      fs.calls.push(`deleteFile ${path}`)
+      if (fs.deleteError) throw fs.deleteError
+      if (!fs.files.delete(path)) throw notFound()
+    },
+  },
+}))
+
+import { createFileBackend, isNotFoundError } from './kv'
+
+beforeEach(() => {
+  fs.files.clear(); fs.calls = []
+  fs.readdirError = null; fs.statError = null; fs.readError = null; fs.deleteError = null
+})
+
+describe('앱 기기 파일 저장소 — 읽기', () => {
+  it('kv 폴더가 없으면 빈 것으로 본다', async () => {
+    fs.readdirError = notFound()
+    fs.statError = notFound()
+    await expect(createFileBackend().loadAll()).resolves.toEqual({})
+  })
+
+  it('폴더가 없다는 오류가 아니면(폴더는 있음) 실패로 알린다 — 빈 목록으로 열지 않는다', async () => {
+    fs.readdirError = Object.assign(new Error('The operation failed with an error.'), { code: 'OS-PLUG-FILE-0013' })
+    await expect(createFileBackend().loadAll()).rejects.toThrow('The operation failed')
+    expect(fs.calls).toContain('stat kv')
+  })
+
+  it('파일 하나라도 못 읽으면 실패로 알린다 (건너뛰지 않음)', async () => {
+    fs.files.set('kv/moabom_items.json', '[{"id":1}]')
+    fs.readError = new Error('io')
+    await expect(createFileBackend().loadAll()).rejects.toThrow('io')
+  })
+
+  it('저장된 값을 키별로 읽고, 임시 파일과 망가진 파일 사본은 건너뛴다', async () => {
+    fs.files.set('kv/moabom_items.json', '[{"id":1}]')
+    fs.files.set('kv/visibleTypes.json', '["book"]')
+    fs.files.set('kv/moabom_items.json.tmp', '[{"id":1},{"id"')
+    fs.files.set('kv/moabom_quotes.corrupt-123.json', 'oops')
+    await expect(createFileBackend().loadAll()).resolves.toEqual({ moabom_items: '[{"id":1}]', visibleTypes: '["book"]' })
+  })
+
+  it('JSON으로 읽히지 않는 파일은 덮어쓰기 전에 사본을 남긴다 (같은 내용이면 한 번만)', async () => {
+    fs.files.set('kv/moabom_items.json', '[{"id":1},{"ti')
+    const all = await createFileBackend().loadAll()
+    expect(all.moabom_items).toBe('[{"id":1},{"ti')
+    const copies = [...fs.files.keys()].filter((k) => /^kv\/moabom_items\.corrupt-\d+\.json$/.test(k))
+    expect(copies).toHaveLength(1)
+    expect(fs.files.get(copies[0])).toBe('[{"id":1},{"ti')
+    await createFileBackend().loadAll() // 다시 열어도 사본이 늘지 않음
+    expect([...fs.files.keys()].filter((k) => k.includes('.corrupt-'))).toHaveLength(1)
+  })
+})
+
+describe('앱 기기 파일 저장소 — 쓰기', () => {
+  it('임시 파일에 다 쓴 뒤 이름을 바꾼다', async () => {
+    await createFileBackend().save('moabom_items', '[1]')
+    expect(fs.calls).toEqual(['writeFile kv/moabom_items.json.tmp', 'rename kv/moabom_items.json.tmp -> kv/moabom_items.json'])
+    expect(fs.files.get('kv/moabom_items.json')).toBe('[1]')
+    expect(fs.files.has('kv/moabom_items.json.tmp')).toBe(false)
+  })
+
+  it('지우기: 이미 없으면 괜찮다', async () => {
+    await expect(createFileBackend().save('moabom_items', null)).resolves.toBeUndefined()
+  })
+
+  it('지우기: 없어서가 아닌 실패는 그대로 알린다 (다시 시도하게)', async () => {
+    fs.files.set('kv/moabom_items.json', '[1]')
+    fs.deleteError = new Error('permission')
+    await expect(createFileBackend().save('moabom_items', null)).rejects.toThrow('permission')
+  })
+})
+
+describe('isNotFoundError', () => {
+  it('플러그인의 없음 번호·문구만 없음으로 본다', () => {
+    expect(isNotFoundError(notFound())).toBe(true)
+    expect(isNotFoundError(new Error('Folder does not exist.'))).toBe(true)
+    expect(isNotFoundError(new Error('disk full'))).toBe(false)
+    expect(isNotFoundError(null)).toBe(false)
+  })
+})

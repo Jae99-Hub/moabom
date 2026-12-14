@@ -118,6 +118,16 @@ describe('기기 저장소 겹', () => {
     expect(kvGet('x')).toBe('2')
   })
 
+  it('kvInit rejects when the backend cannot read, and can be tried again', async () => {
+    const loadAll = vi.fn<() => Promise<Record<string, string>>>()
+      .mockRejectedValueOnce(new Error('io'))
+      .mockResolvedValue({ x: '1' })
+    __setKvBackend({ loadAll, save: async () => {} })
+    await expect(kvInit()).rejects.toThrow('저장된 기록을 읽지 못했어요')
+    await kvInit()
+    expect(kvGet('x')).toBe('1')
+  })
+
   it('failed older save does not overwrite a newer value', async () => {
     const disk: Record<string, string> = {}
     const fails: ((e: Error) => void)[] = []

@@ -25,6 +25,7 @@ type UpdateCheckState = 'idle' | 'checking' | 'available' | 'downloading' | 'dow
 
 /** 되돌리기에 실패했을 때 보여 줄 문구 */
 function restoreFailMessage(error?: string): string {
+  if (error === 'snapshot-failed' && isNativeApp()) return '되돌리기 전에 지금 기록을 파일로 저장하지 못해서 되돌리지 않았어요. 지금 기록은 그대로예요.'
   if (error === 'snapshot-failed') return '되돌리기 전에 지금 기록을 백업하지 못해서 되돌리지 않았어요. 백업 폴더를 확인해 주세요.'
   if (error === 'swap-failed') return '되돌리는 도중에 문제가 생겼어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
   return '파일이 손상됐거나 모아봄 백업 파일이 아니에요. 지금 기록은 그대로예요.'
@@ -178,8 +179,9 @@ export default function SettingsModal() {
   // ── 핸들러 ──────────────────────────────────────────────────────────
   const handleBackup = async () => {
     try {
-      const result = await window.api.db.backup() as { success: boolean; path?: string }
-      if (result.success) void alertDialog(result.path ?? '백업 파일을 내려받았어요.', '백업했어요')
+      const result = await window.api.db.backup()
+      if (result.success) void alertDialog(result.path ?? (native ? '백업 파일을 저장했어요.' : '백업 파일을 내려받았어요.'), '백업했어요')
+      else if (result.error === 'not-saved') void alertDialog('백업 파일을 저장하지 못했어요. 다시 시도해 주세요.', '백업하지 못했어요')
     } catch { void alertDialog('다시 시도해 주세요.', '백업하지 못했어요') }
   }
 
@@ -189,7 +191,9 @@ export default function SettingsModal() {
       message: isElectron
         ? `지금 기록이 고른 파일의 내용으로 바뀌어요. 바꾸기 전 지금 기록은 자동 백업으로 남겨 둬요.${
             scope.loggedIn ? '\n로그인 상태라서, 다음 동기화 때 다른 기기의 기록도 이 시점으로 돌아가요.' : ''}`
-        : '지금 기록이 고른 파일의 내용으로 바뀌어요. 바꾸기 전 지금 기록을 파일로 먼저 내려받아 둬요.',
+        : native
+          ? '지금 기록이 고른 파일의 내용으로 바뀌어요. 바꾸기 전에 지금 기록을 파일로 먼저 저장해요. 공유 창이 열리면 저장할 곳을 골라 주세요.'
+          : '지금 기록이 고른 파일의 내용으로 바뀌어요. 바꾸기 전 지금 기록을 파일로 먼저 내려받아 둬요.',
       confirmText: '되돌리기',
       danger: true,
     })
