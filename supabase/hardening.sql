@@ -67,3 +67,44 @@ drop trigger if exists moabom_touch_anthologies on public.anthologies;
 create trigger moabom_touch_anthologies
   before insert or update on public.anthologies
   for each row execute function public.moabom_touch_updated_at();
+
+-- ⑤ 계정 삭제 (앱 안의 '계정 삭제' 버튼이 부른다. 앱 스토어 심사에 필요)
+--    로그인한 본인의 명대사·작품·작품집을 지우고 계정(auth.users)까지 지운다. 남의 기록은 건드리지 않는다.
+--    · 로그인 정보(auth.uid())가 없으면 아무것도 지우지 않고 오류를 낸다.
+--    · 영구삭제 정책(휴지통에 있는 것만)과 달리 이 함수는 계정 전체를 지우는 것이 목적이라 휴지통 여부를 보지 않는다.
+--    · 반드시 postgres 역할로 만들어야 한다 (SQL Editor 기본값). auth.users를 지우려면 그 권한이 필요하다.
+--    · auth.users를 지우면 로그인 기록 등(identities·sessions)은 Supabase가 연결해 둔 cascade로 같이 지워진다.
+--    실행하지 않으면: 앱의 '계정 삭제'가 실패한다 (그 외 기능은 영향 없음).
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception '로그인이 필요합니다';
+  end if;
+  delete from public.quotes where user_id = uid;
+  delete from public.items where user_id = uid;
+  delete from public.anthologies where user_id = uid;
+  delete from auth.users where id = uid;
+end $$;
+
+-- 로그인한 사용자만 부를 수 있다 (로그인 전·익명 키로는 못 부름)
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- ⑥ 서버 깨우기 (GitHub Action이 3일마다 부른다)
+--    무료 프로젝트는 한동안 아무도 쓰지 않으면 일시정지된다. 가벼운 호출을 주기적으로 보내 막는다.
+--    표를 읽지 않고 지금 시각만 돌려주므로 어떤 기록도 열리지 않는다.
+--    실행하지 않으면: 깨우기 호출이 실패해 서버가 쉬는 동안 일시정지될 수 있다.
+create or replace function public.keepalive()
+returns timestamptz
+language sql
+stable
+as $$ select now() $$;
+
+grant execute on function public.keepalive() to anon, authenticated;
