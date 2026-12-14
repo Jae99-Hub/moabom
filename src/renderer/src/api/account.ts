@@ -55,11 +55,23 @@ function errorMessage(e: unknown): string {
   return typeof m === 'string' && m ? m : '계정을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
+export const LOCAL_CLEAR_FAIL = '클라우드의 계정과 기록은 삭제했어요. 다만 이 휴대폰에 남은 기록을 다 지우지 못했어요. 계정 삭제를 한 번 더 눌러 주세요.'
+
+/** 서버 삭제는 끝났는데 이 기기 기록을 다 지우지 못함 — 다시 누르면 서버는 건너뛰고 이 기기만 다시 지운다 */
+export class LocalClearError extends Error {
+  constructor() { super(LOCAL_CLEAR_FAIL); this.name = 'LocalClearError' }
+}
+
+/** 서버 계정을 지운 뒤의 마무리: 이 기기 기록 지우기 → 로그아웃. 기기 기록을 못 지우면 로그아웃하지 않고 LocalClearError */
+export async function finishAccountDeletion(deps: Pick<DeleteAccountDeps, 'clearLocal' | 'signOut'>): Promise<void> {
+  try { await deps.clearLocal() } catch { throw new LocalClearError() }
+  // 서버 계정은 이미 지워졌다 — 로그아웃이 실패해도 삭제는 성공으로 본다
+  try { await deps.signOut() } catch { /* 이미 없는 계정의 로그아웃 실패는 무시 */ }
+}
+
 export async function deleteMyAccount(deps: DeleteAccountDeps): Promise<void> {
   if (deps.provider === 'apple' && deps.platform === 'ios') await revokeApple(deps)
   const { error } = await deps.rpc('delete_my_account')
   if (error) throw new Error(errorMessage(error))
-  await deps.clearLocal()
-  // 서버 계정은 이미 지워졌다 — 로그아웃이 실패해도 삭제는 성공으로 본다
-  try { await deps.signOut() } catch { /* 이미 없는 계정의 로그아웃 실패는 무시 */ }
+  await finishAccountDeletion(deps)
 }

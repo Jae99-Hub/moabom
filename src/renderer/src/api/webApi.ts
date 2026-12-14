@@ -10,7 +10,7 @@ import { reportProblem } from '../utils/report'
 import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbResult } from '../types'
 import type { Anthology } from '../types/anthology'
 import { anthologyOn } from '../utils/anthologySetting'
-import { kvGet, kvSet, kvRemove } from '../utils/kv'
+import { kvGet, kvSet, kvRemove, kvFlush, kvPurgeSideFiles } from '../utils/kv'
 import { apiUrl, isNativeApp } from '../utils/platform'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
@@ -24,6 +24,15 @@ const ANON = {
 /** 계정 삭제 뒤 이 기기에 남은 기록을 지운다 (보이는 종류 설정 visibleTypes는 남김) */
 export function clearAnonLocal(): void {
   for (const key of Object.values(ANON)) kvRemove(key)
+}
+
+/** 계정 삭제용: 위와 같이 지우고, 앱은 파일 삭제가 끝났는지까지 확인한다. 하나라도 못 지웠으면 reject.
+ *  지우는 것: ANON의 네 키(moabom_items·moabom_quotes·moabom_next_id·moabom_anthologies)의 kv/<키>.json과
+ *  그 키들의 곁 파일(<키>.json.tmp, <키>.corrupt-<숫자>.json(.tmp))만. 다른 키·다른 파일은 그대로. 웹은 바로 지워져 끝 */
+export async function wipeAnonLocal(): Promise<void> {
+  clearAnonLocal()
+  await kvFlush({ strict: true }) // 진행 중인 저장까지 끝난 뒤에 곁 파일을 지운다 (그사이 새 임시 파일이 생기지 않게)
+  await kvPurgeSideFiles(Object.values(ANON))
 }
 
 function anonLoad<T>(key: string, def: T): T {
@@ -483,6 +492,11 @@ export async function restoreFromBackup(userId: string | null, backup: ReturnTyp
     // 작품집이 든 백업이면 작품집도 (실패해도 작품·명대사 되돌리기는 이미 끝남)
     if (backup.anthologies.length) {
       try { await restoreAnthologiesFromBackup(userId, backup.anthologies) } catch (err) { reportProblem('anthology.restore', err) }
+    }
+    // 앱: 바뀐 기록이 파일에 다 쓰인 뒤에 '되돌렸어요' (바로 새로고침하면 묶어 둔 저장이 사라질 수 있음). 웹은 할 일 없음.
+    // 다 쓰지 못했으면 새로고침하지 않게 실패로 알린다 (저장은 뒤에서 계속 다시 시도)
+    if (!userId) {
+      try { await kvFlush({ strict: true }) } catch { return { success: false, error: 'save-failed' } }
     }
     return { success: true }
   } catch (err) {

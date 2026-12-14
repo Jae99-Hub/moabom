@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { deleteMyAccount, isDeleteConfirmed, isDeleteCancelled } from './account'
+import { deleteMyAccount, finishAccountDeletion, isDeleteConfirmed, isDeleteCancelled, LocalClearError, LOCAL_CLEAR_FAIL } from './account'
 import { clearAnonLocal } from './webApi'
 import { __setKvBackend, kvInit, kvSet, kvFlush, type KvBackend } from '../utils/kv'
 
@@ -81,6 +81,24 @@ describe('Apple 창을 닫았을 때', () => {
     expect(isDeleteCancelled(err)).toBe(false)
     expect((err as Error).message).toBe('Apple 연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요.')
     expect(calls).toEqual([])
+  })
+})
+
+describe('서버 삭제 뒤 이 기기 기록을 다 못 지웠을 때', () => {
+  it('stops before signOut and says the cloud account is already deleted', async () => {
+    const { calls, deps } = setup({ provider: 'google' })
+    deps.clearLocal = () => { calls.push('clearLocal'); throw new Error('kv-flush-failed') }
+    const err = await deleteMyAccount(deps).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(LocalClearError)
+    expect((err as Error).message).toBe(LOCAL_CLEAR_FAIL)
+    expect(LOCAL_CLEAR_FAIL).toContain('클라우드의 계정과 기록은 삭제했어요')
+    expect(calls).toEqual(['rpc', 'clearLocal'])
+  })
+
+  it('retry finishes only the local part (no second server delete)', async () => {
+    const calls: string[] = []
+    await finishAccountDeletion({ clearLocal: async () => { calls.push('clearLocal') }, signOut: async () => { calls.push('signOut') } })
+    expect(calls).toEqual(['clearLocal', 'signOut'])
   })
 })
 

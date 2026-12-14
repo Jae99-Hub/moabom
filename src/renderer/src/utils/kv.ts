@@ -9,6 +9,8 @@ import { showToast } from '../store/dialogs'
 export interface KvBackend {
   loadAll(): Promise<Record<string, string>>
   save(key: string, value: string | null): Promise<void>
+  /** 이 키들의 곁 파일(임시·망가진 사본)을 지운다 — 기기 파일 저장소만 */
+  purgeSideFiles?(keys: string[]): Promise<void>
 }
 
 const DIR = 'kv'
@@ -22,6 +24,11 @@ export function isNotFoundError(e: unknown): boolean {
 }
 
 const CORRUPT_RE = /\.corrupt-\d+\.json$/
+const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** 키 하나의 곁 파일 이름: <키>.json.tmp, <키>.corrupt-<숫자>.json, <키>.corrupt-<숫자>.json.tmp (키 파일 <키>.json은 아님) */
+export function sideFileRe(key: string): RegExp {
+  return new RegExp(`^${escapeRe(encodeURIComponent(key))}(\\.json\\.tmp|\\.corrupt-\\d+\\.json(\\.tmp)?)$`)
+}
 
 // 앱 전용 파일 저장소 — 웹 번들에 들어가지 않게 필요할 때만 불러온다.
 // 저장하는 값은 모두 JSON 글자다 (webApi의 anonSave, visibleTypes, '1').
@@ -55,21 +62,22 @@ export function createFileBackend(): KvBackend {
       }
       const parses = (t: string): boolean => { try { JSON.parse(t); return true } catch { return false } }
       const mainOk = new Map<string, boolean>() // 키 파일 이름 → JSON으로 읽혔는지
+      let stamp = Date.now() // 사본 이름 — 한 번에 여러 개를 만들어도 겹치지 않게 하나씩 올린다
+      /** 망가진 글을 덮어쓰기 전에 <키>.corrupt-<시각>.json으로 남긴다. 같은 내용의 사본이 이미 있으면 그대로 (열 때마다 쌓이지 않게) */
+      const preserve = async (base: string, text: string): Promise<void> => {
+        const prefix = `${base}.corrupt-`
+        for (const other of names) {
+          if (other.startsWith(prefix) && CORRUPT_RE.test(other) && (await read(other)) === text) return
+        }
+        await Filesystem.writeFile({ path: `${DIR}/${prefix}${stamp++}.json`, directory: Directory.Data, data: text, encoding: Encoding.UTF8, recursive: true })
+        // 개발자에게 알림 — 키 이름과 사실만 (기록 내용은 보내지 않음)
+        reportProblem('기기 저장소 망가진 파일', { code: 'corrupt-copy', message: decodeURIComponent(base) })
+      }
       for (const name of names) {
         if (!name.endsWith('.json') || CORRUPT_RE.test(name)) continue // 임시(.json.tmp)·망가진 파일 사본은 건너뜀
         const text = await read(name) // 못 읽으면 그대로 실패 (건너뛰면 그 기록이 빈 것으로 보임)
         mainOk.set(name, parses(text))
-        if (!mainOk.get(name)) {
-          // 망가진 파일 — 같은 내용의 사본이 아직 없을 때만 남겨 둔다 (앱을 열 때마다 쌓이지 않게)
-          const prefix = `${name.slice(0, -5)}.corrupt-`
-          let saved = false
-          for (const other of names) {
-            if (other.startsWith(prefix) && CORRUPT_RE.test(other) && (await read(other)) === text) { saved = true; break }
-          }
-          if (!saved) {
-            await Filesystem.writeFile({ path: `${DIR}/${prefix}${Date.now()}.json`, directory: Directory.Data, data: text, encoding: Encoding.UTF8, recursive: true })
-          }
-        }
+        if (!mainOk.get(name)) await preserve(name.slice(0, -5), text) // 망가진 파일
         out[decodeURIComponent(name.slice(0, -5))] = text
       }
       // 남은 임시 파일: 키 파일이 있으면 지난 저장의 찌꺼기(지움), 없으면 '지우고 다시 바꾸기' 사이에 꺼진 것(되살림)
@@ -77,19 +85,33 @@ export function createFileBackend(): KvBackend {
         if (!name.endsWith('.json.tmp')) continue
         const main = name.slice(0, -4)
         if (main.includes('.corrupt-')) continue
-        if (mainOk.has(main)) {
-          // 키 파일이 망가졌으면 임시 파일도 남겨 둔다 (어느 쪽이 맞는지 모름 — 키로는 쓰지 않음)
-          if (mainOk.get(main)) {
-            try { await Filesystem.deleteFile({ path: `${DIR}/${name}`, directory: Directory.Data }) } catch { /* 다음에 다시 */ }
-          }
+        if (mainOk.get(main)) {
+          try { await Filesystem.deleteFile({ path: `${DIR}/${name}`, directory: Directory.Data }) } catch { /* 다음에 다시 */ }
           continue
         }
-        const text = await read(name) // 키 파일이 없는데 임시 파일도 못 읽으면 실패로 알린다 (기록이 거기 있을 수 있음)
-        if (!parses(text)) continue // 처음 쓰다 꺼진 반쪽짜리 — 키로 쓰지 않고 파일은 그대로 둔다
+        const text = await read(name) // 못 읽으면 실패로 알린다 (기록이 거기 있을 수 있음)
+        // 키 파일이 망가졌거나(어느 쪽이 맞는지 모름), 키 파일 없이 반쪽짜리면 키로 쓰지 않는다.
+        // 다음 저장이 같은 임시 파일 이름을 덮어쓰므로 사본으로 남겨 둔다
+        if (mainOk.has(main) || !parses(text)) { await preserve(main.slice(0, -5), text); continue }
         out[decodeURIComponent(main.slice(0, -5))] = text
         try { await Filesystem.rename({ from: `${DIR}/${name}`, to: `${DIR}/${main}`, directory: Directory.Data }) } catch { /* 다음 저장이나 다음 실행 때 다시 */ }
       }
       return out
+    },
+    async purgeSideFiles(keys) {
+      const { Filesystem, Directory } = await import('@capacitor/filesystem')
+      let names: string[]
+      try {
+        names = (await Filesystem.readdir({ path: DIR, directory: Directory.Data })).files.map((f) => f.name)
+      } catch (e) {
+        if (isNotFoundError(e)) return // 폴더가 없으면 지울 것도 없음
+        throw e
+      }
+      const patterns = keys.map(sideFileRe)
+      for (const name of names) {
+        if (!patterns.some((re) => re.test(name))) continue // 이 키들의 곁 파일만 — 그 밖의 파일은 건드리지 않는다
+        try { await Filesystem.deleteFile({ path: `${DIR}/${name}`, directory: Directory.Data }) } catch (e) { if (!isNotFoundError(e)) throw e }
+      }
     },
     async save(key, value) {
       const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
@@ -227,12 +249,23 @@ export function kvRemove(key: string): void {
   schedule(b, key)
 }
 
-// 종료·전환 직전에 밀린 쓰기를 지금 내보낸다
-export async function kvFlush(): Promise<void> {
+export const KV_FLUSH_FAILED = 'kv-flush-failed'
+
+// 종료·전환 직전에 밀린 쓰기를 지금 내보낸다.
+// strict: 마지막 저장이 아직 실패 중인 키가 하나라도 있으면 reject (기록을 지우는 흐름이 '지웠다'고 잘못 알리지 않게)
+export async function kvFlush(opts?: { strict?: boolean }): Promise<void> {
   const b = backend()
   if (!b) return
   timers.forEach((t) => clearTimeout(t))
   timers.clear()
   // 이미 진행 중인 저장도 끝까지 기다린다
   await Promise.all([...new Set([...pending.keys(), ...tails.keys()])].map((k) => writeOut(b, k)))
+  if (opts?.strict && failures.size > 0) throw new Error(KV_FLUSH_FAILED)
+}
+
+/** 이 키들의 곁 파일(임시·망가진 사본)까지 지운다. 웹·데스크톱은 할 일 없음. 못 지우면 reject */
+export async function kvPurgeSideFiles(keys: string[]): Promise<void> {
+  const b = backend()
+  if (!b?.purgeSideFiles) return
+  await b.purgeSideFiles(keys)
 }

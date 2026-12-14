@@ -80,7 +80,8 @@
   (Certificates, Identifiers & Profiles > Identifiers > `com.jae99.moabom` > Sign In with Apple 체크 > Save).
   앱에는 `ios/App/App/App.entitlements`로 이 기능을 쓴다고 적어 뒀어요. 켜지 않으면 아이폰에서 Apple 로그인·Apple 계정 삭제가 실패해요.
 - [ ] Vercel 프로젝트 > Settings > Environment Variables (Production)에 아래 6개 넣기. `api/apple-revoke.js`가 읽는 이름 그대로예요.
-  없으면 아이폰에서 Apple로 로그인한 계정을 지울 때 "Apple 연결 끊기가 아직 준비되지 않았어요"가 떠요.
+  없으면 아이폰에서 Apple로 로그인한 계정을 지울 때 "Apple 연결을 끊지 못했어요. 잠시 뒤 다시 시도해 주세요."가 뜨고 계정은 지워지지 않아요
+  (서버는 "아직 준비되지 않았어요"라고 답하지만 앱은 그 문구 대신 이 문구를 보여 줘요).
   - `APPLE_TEAM_ID` — Apple 개발자 팀 ID (10자리)
   - `APPLE_KEY_ID` — Sign in with Apple을 켠 키(Keys)의 ID
   - `APPLE_PRIVATE_KEY` — 그 키 파일(.p8) 내용 전체
@@ -121,6 +122,8 @@
 
 웹 배포 뒤 (검색이 앱에서 되는지)
 - [ ] 앱에서 같은 검색어를 두 번 검색 — 두 번 다 결과가 나와야 해요. 서버 응답에 `Access-Control-Allow-Origin`(앱 주소)과 `Vary: Origin`이 있는지
-  (예: `curl -sI -H "Origin: capacitor://localhost" "https://moabom-app.vercel.app/api/books?q=harry"`을 두 번)
+  아이폰 앱 주소(`capacitor://localhost`)와 안드로이드 앱 주소(`https://localhost`)를 둘 다 확인해요. 응답의 `Access-Control-Allow-Origin`이 보낸 주소와 같아야 해요.
+  (예: `curl -sI -H "Origin: capacitor://localhost" "https://moabom-app.vercel.app/api/books?q=harry"`을 두 번,
+  `curl -sI -H "Origin: https://localhost" "https://moabom-app.vercel.app/api/books?q=harry"`도 두 번)
 - [ ] 웹에서 먼저 검색한 같은 검색어를 앱에서 검색해도 되는지. Vercel이 앱 주소 표시 없는 저장된 응답을 돌려주면 앱 검색이 막혀요.
   그때는 앱 주소에서 온 요청의 응답에 `Cache-Control: private`을 붙여 저장되지 않게 고쳐요

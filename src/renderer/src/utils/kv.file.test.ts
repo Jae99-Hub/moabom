@@ -59,9 +59,12 @@ vi.mock('@capacitor/filesystem', () => ({
   },
 }))
 
-import { createFileBackend, isNotFoundError } from './kv'
+vi.mock('./report', () => ({ reportProblem: vi.fn() }))
+import { reportProblem } from './report'
+import { createFileBackend, isNotFoundError, sideFileRe } from './kv'
 
 beforeEach(() => {
+  vi.mocked(reportProblem).mockClear()
   fs.files.clear(); fs.calls = []
   fs.readdirError = null; fs.statError = null; fs.readError = null; fs.deleteError = null
   fs.renameFails = 0; fs.renameNoOverwrite = false
@@ -103,6 +106,21 @@ describe('앱 기기 파일 저장소 — 읽기', () => {
     expect(fs.files.get(copies[0])).toBe('[{"id":1},{"ti')
     await createFileBackend().loadAll() // 다시 열어도 사본이 늘지 않음
     expect([...fs.files.keys()].filter((k) => k.includes('.corrupt-'))).toHaveLength(1)
+    // 개발자에게는 키 이름과 사실만 한 번 알린다 (기록 내용은 보내지 않음)
+    expect(reportProblem).toHaveBeenCalledTimes(1)
+    expect(reportProblem).toHaveBeenCalledWith('기기 저장소 망가진 파일', { code: 'corrupt-copy', message: 'moabom_items' })
+    expect(JSON.stringify(vi.mocked(reportProblem).mock.calls)).not.toContain('"id"')
+  })
+
+  it('키 파일이 망가졌고 임시 파일도 있으면 둘 다 사본으로 남긴다 (다음 저장이 임시 파일을 덮어쓰기 전에)', async () => {
+    fs.files.set('kv/moabom_items.json', '[{"id":1},{"ti')
+    fs.files.set('kv/moabom_items.json.tmp', '[{"id":2}]')
+    const all = await createFileBackend().loadAll()
+    expect(all.moabom_items).toBe('[{"id":1},{"ti') // 키 파일 쪽을 쓴다
+    const copies = [...fs.files.keys()].filter((k) => /^kv\/moabom_items\.corrupt-\d+\.json$/.test(k)).map((k) => fs.files.get(k))
+    expect(copies.sort()).toEqual(['[{"id":1},{"ti', '[{"id":2}]'].sort())
+    await createFileBackend().save('moabom_items', '[3]') // 다음 저장이 임시 파일을 덮어써도
+    expect([...fs.files.values()]).toContain('[{"id":2}]') // 사본은 남아 있다
   })
 })
 
@@ -182,6 +200,37 @@ describe('앱 기기 파일 저장소 — 쓰기', () => {
     fs.files.set('kv/moabom_items.json', '[1]')
     fs.deleteError = new Error('permission')
     await expect(createFileBackend().save('moabom_items', null)).rejects.toThrow('permission')
+  })
+})
+
+describe('곁 파일 지우기 (계정 삭제)', () => {
+  it('고른 키의 임시·망가진 사본만 지우고, 키 파일과 다른 파일은 그대로 둔다', async () => {
+    const keep = [
+      'kv/moabom_items.json', // 키 파일은 save(null)이 지운다 — 여기서는 건드리지 않음
+      'kv/visibleTypes.json', 'kv/visibleTypes.json.tmp', 'kv/visibleTypes.corrupt-1.json',
+      'kv/moabom_items_old.corrupt-1.json', 'kv/moabom_itemsX.json.tmp', 'kv/moabom_items.corrupt-x.json',
+      'kv/appleHintShown.json', 'kv/notes.txt',
+    ]
+    const gone = [
+      'kv/moabom_items.json.tmp', 'kv/moabom_items.corrupt-123.json', 'kv/moabom_items.corrupt-123.json.tmp',
+      'kv/moabom_quotes.corrupt-9.json', 'kv/moabom_next_id.json.tmp', 'kv/moabom_anthologies.corrupt-1.json',
+    ]
+    for (const k of [...keep, ...gone]) fs.files.set(k, '1')
+    await createFileBackend().purgeSideFiles!(['moabom_items', 'moabom_quotes', 'moabom_next_id', 'moabom_anthologies'])
+    expect([...fs.files.keys()].sort()).toEqual(keep.sort())
+  })
+
+  it('kv 폴더가 없으면 할 일 없음, 다른 실패는 알린다', async () => {
+    await expect(createFileBackend().purgeSideFiles!(['moabom_items'])).resolves.toBeUndefined()
+    fs.files.set('kv/moabom_items.json.tmp', '1')
+    fs.deleteError = new Error('permission')
+    await expect(createFileBackend().purgeSideFiles!(['moabom_items'])).rejects.toThrow('permission')
+  })
+
+  it('패턴은 키 이름의 특수 문자를 글자 그대로 본다', () => {
+    expect(sideFileRe('a.b').test('a.b.json.tmp')).toBe(true)
+    expect(sideFileRe('a.b').test('aXb.json.tmp')).toBe(false)
+    expect(sideFileRe('moabom_items').test('moabom_items.json')).toBe(false)
   })
 })
 

@@ -5,11 +5,12 @@ import { confirmDialog, alertDialog, showToast } from '../store/dialogs'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { startGoogleSignIn, startAppleSignIn, signOutHere, getAppleAuthorizationCode } from '../api/auth'
-import { deleteMyAccount } from '../api/account'
-import { clearAnonLocal } from '../api/webApi'
+import { deleteMyAccount, finishAccountDeletion, LocalClearError } from '../api/account'
+import { wipeAnonLocal } from '../api/webApi'
 import { kvFlush } from '../utils/kv'
 import { TOAST_AFTER_RELOAD_KEY } from './DialogHost'
 import DeleteAccountDialog from './DeleteAccountDialog'
+import AppleLogo from './AppleLogo'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
 import { TypeChips } from './TypePicker'
@@ -28,6 +29,7 @@ type UpdateCheckState = 'idle' | 'checking' | 'available' | 'downloading' | 'dow
 function restoreFailMessage(error?: string): string {
   if (error === 'snapshot-failed' && isNativeApp()) return '되돌리기 전에 지금 기록을 파일로 저장하지 못해서 되돌리지 않았어요. 지금 기록은 그대로예요.'
   if (error === 'snapshot-failed') return '되돌리기 전에 지금 기록을 백업하지 못해서 되돌리지 않았어요. 백업 폴더를 확인해 주세요.'
+  if (error === 'save-failed') return '되돌린 기록을 이 휴대폰에 다 저장하지 못했어요. 앱을 끄지 말고 잠시 뒤 다시 시도해 주세요.'
   if (error === 'swap-failed') return '되돌리는 도중에 문제가 생겼어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
   return '파일이 손상됐거나 모아봄 백업 파일이 아니에요. 지금 기록은 그대로예요.'
 }
@@ -93,6 +95,7 @@ export default function SettingsModal() {
   const [signingIn, setSigningIn] = useState(false)
   const [appleSigningIn, setAppleSigningIn] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const serverDeleted = useRef(false) // 계정 삭제: 서버는 지웠는데 이 기기 기록을 다 못 지운 상태 (다시 누르면 이 기기만)
   useEscapeKey(closeSettings, isSettingsOpen)
   const modalRef = useRef<HTMLDivElement>(null)
   useFocusTrap(modalRef, isSettingsOpen)
@@ -204,6 +207,7 @@ export default function SettingsModal() {
     const result = await window.api.db.restore()
     if (result.success) {
       await alertDialog('화면을 새로 불러올게요.', '되돌렸어요')
+      await kvFlush() // 앱: 묶어 둔 저장을 다 내보낸 뒤 새로고침 (웹·데스크톱은 할 일 없음)
       window.location.reload()
     } else if (result.error && result.error !== 'read-source') {
       void alertDialog(restoreFailMessage(result.error), '되돌리지 못했어요')
@@ -275,7 +279,7 @@ export default function SettingsModal() {
     setBusy(true)
     try {
       const r = await window.api.backup.restoreFrom(b.path)
-      if (r.success) { await alertDialog('화면을 새로 불러올게요.', '되돌렸어요'); window.location.reload() }
+      if (r.success) { await alertDialog('화면을 새로 불러올게요.', '되돌렸어요'); await kvFlush(); window.location.reload() }
       else void alertDialog(restoreFailMessage(r.error), '되돌리지 못했어요')
     } finally {
       setBusy(false)
@@ -308,25 +312,35 @@ export default function SettingsModal() {
     })
     if (!ok) return
     await signOutHere()
-    if (!isElectron) { window.location.reload(); return }
+    if (!isElectron) { await kvFlush(); window.location.reload(); return }
     // 데스크톱: 로그인 화면 전환은 onAuthStateChange SIGNED_OUT이 처리
     setAccount({ email: '', name: '' }); setSyncStatus('idle')
   }
 
   // 계정 삭제 — 로그인 정보는 그때그때 읽는다 (Apple 연결 끊기·서버 삭제가 쓸 토큰)
   const handleDeleteAccount = async (): Promise<void> => {
-    const { supabase } = await import('../api/supabaseClient')
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) throw new Error('로그인이 필요해요. 다시 로그인한 뒤 시도해 주세요.')
-    await deleteMyAccount({
-      provider: (session.user.app_metadata?.provider as string | undefined) ?? null,
-      platform: nativePlatform(),
-      getAppleCode: getAppleAuthorizationCode,
-      accessToken: session.access_token,
-      rpc: async (fn) => { const { error } = await supabase.rpc(fn); return { error } },
-      clearLocal: async () => { clearAnonLocal(); await kvFlush() }, // 앱은 파일 삭제가 늦게 나가므로 끝까지 기다림
-      signOut: signOutHere,
-    })
+    // 앱은 파일 삭제가 늦게 나가므로 끝까지 기다리고, 하나라도 못 지웠으면 실패로 (웹은 바로 지워짐)
+    const finish = { clearLocal: wipeAnonLocal, signOut: signOutHere }
+    if (serverDeleted.current) {
+      await finishAccountDeletion(finish) // 서버는 이미 지움 — 이 기기 기록만 다시
+    } else {
+      const { supabase } = await import('../api/supabaseClient')
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) throw new Error('로그인이 필요해요. 다시 로그인한 뒤 시도해 주세요.')
+      try {
+        await deleteMyAccount({
+          provider: (session.user.app_metadata?.provider as string | undefined) ?? null,
+          platform: nativePlatform(),
+          getAppleCode: getAppleAuthorizationCode,
+          accessToken: session.access_token,
+          rpc: async (fn) => { const { error } = await supabase.rpc(fn); return { error } },
+          ...finish,
+        })
+      } catch (e) {
+        if (e instanceof LocalClearError) serverDeleted.current = true
+        throw e
+      }
+    }
     // 새로고침하면 화면의 알림이 사라지므로, 다음 화면이 보여 주도록 적어 둠
     try { sessionStorage.setItem(TOAST_AFTER_RELOAD_KEY, '계정을 삭제했어요') } catch { /* 저장 불가면 알림만 생략 */ }
     window.location.reload() // 로그인 화면으로
@@ -425,7 +439,8 @@ export default function SettingsModal() {
                       {signingIn ? '기다리는 중…' : 'Google로 로그인'}
                     </button>
                     {nativePlatform() === 'ios' && (
-                      <button className="st-btn" onClick={() => { void handleAppleSignIn() }} disabled={signingIn || appleSigningIn} aria-busy={appleSigningIn}>
+                      <button className="st-btn apple" onClick={() => { void handleAppleSignIn() }} disabled={signingIn || appleSigningIn} aria-busy={appleSigningIn}>
+                        <AppleLogo size={13} />
                         {appleSigningIn ? '로그인 중…' : 'Apple로 로그인'}
                       </button>
                     )}

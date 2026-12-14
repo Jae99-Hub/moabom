@@ -3,7 +3,7 @@ vi.mock('./report', () => ({ reportProblem: vi.fn() }))
 vi.mock('../store/dialogs', () => ({ showToast: vi.fn() }))
 import { reportProblem } from './report'
 import { showToast } from '../store/dialogs'
-import { __setKvBackend, kvInit, kvGet, kvSet, kvRemove, kvFlush, SAVE_FAIL_TEXT, type KvBackend } from './kv'
+import { __setKvBackend, kvInit, kvGet, kvSet, kvRemove, kvFlush, kvPurgeSideFiles, SAVE_FAIL_TEXT, KV_FLUSH_FAILED, type KvBackend } from './kv'
 
 function memory(initial: Record<string, string> = {}) {
   const save = vi.fn(async (_k: string, _v: string | null) => {})
@@ -132,6 +132,21 @@ describe('기기 저장소 겹', () => {
     await vi.advanceTimersByTimeAsync(40000) // 계속 실패해도 다시 띄우지 않음
     expect(showToast).toHaveBeenCalledTimes(1)
     expect(save.mock.calls.length).toBeGreaterThan(2) // 계속 다시 시도함
+  })
+
+  it('strict flush rejects while a key is still failing; plain flush resolves', async () => {
+    const save = vi.fn<(k: string, v: string | null) => Promise<void>>().mockRejectedValue(new Error('disk'))
+    __setKvBackend({ loadAll: async () => ({}), save })
+    kvRemove('moabom_items')
+    await expect(kvFlush()).resolves.toBeUndefined()
+    await expect(kvFlush({ strict: true })).rejects.toThrow(KV_FLUSH_FAILED)
+    save.mockResolvedValue(undefined)
+    await expect(kvFlush({ strict: true })).resolves.toBeUndefined() // 다시 내보내 성공하면 통과
+  })
+
+  it('kvPurgeSideFiles is a no-op when the backend has no side files', async () => {
+    __setKvBackend(memory().backend)
+    await expect(kvPurgeSideFiles(['a'])).resolves.toBeUndefined()
   })
 
   it('kvInit rejects when the backend cannot read, and can be tried again', async () => {

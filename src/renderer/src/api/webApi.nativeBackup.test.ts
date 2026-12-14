@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { __setKvBackend, kvInit, kvGet, type KvBackend } from '../utils/kv'
+import { __setKvBackend, kvInit, kvGet, kvSet, kvFlush, type KvBackend } from '../utils/kv'
 
 // 앱(아이폰·안드로이드)의 백업 — 가짜 Filesystem·Share로 돌린다 (실제 파일·Supabase에 닿지 않음)
 const plug = vi.hoisted(() => ({
@@ -98,10 +98,44 @@ describe('앱 되돌리기 — 안전 백업이 먼저', () => {
     expect(JSON.parse(kvGet('moabom_items')!)).toEqual([{ id: 1, title: '지금 기록' }])
   })
 
+  it('되돌린 기록을 파일에 다 쓰지 못하면 성공이라 하지 않는다 (새로고침하지 않게)', async () => {
+    const failing: KvBackend = { loadAll: async () => ({}), save: async () => { throw new Error('disk') } }
+    __setKvBackend(failing)
+    await expect(mod.restoreFromBackup(null, backup)).resolves.toEqual({ success: false, error: 'save-failed' })
+  })
+
+  it('되돌린 뒤에는 묶어 둔 저장까지 파일에 다 쓴 다음 성공을 알린다', async () => {
+    await expect(mod.restoreFromBackup(null, backup)).resolves.toEqual({ success: true })
+    expect(JSON.parse(files.moabom_items)).toEqual([{ id: 9, title: '백업 기록' }]) // 이미 파일에 있음
+  })
+
   it('안전 백업을 저장한 뒤에만 되돌린다', async () => {
     await expect(mod.restoreFromBackup(null, backup)).resolves.toEqual({ success: true })
     expect(plug.writes[0].path).toMatch(/^모아봄-되돌리기-전-백업-/)
     expect(JSON.parse(plug.writes[0].data).items).toEqual([{ id: 1, title: '지금 기록' }])
     expect(JSON.parse(kvGet('moabom_items')!)).toEqual([{ id: 9, title: '백업 기록' }])
+  })
+})
+
+describe('계정 삭제 뒤 이 휴대폰 기록 지우기', () => {
+  it('네 키를 파일에서 지우고 그 키들의 곁 파일만 지우게 한다 (보이는 종류 설정은 남김)', async () => {
+    const purged: string[][] = []
+    const disk: Record<string, string> = { moabom_items: '[1]', moabom_quotes: '[]', moabom_next_id: '1', moabom_anthologies: '[]', visibleTypes: '["book"]' }
+    __setKvBackend({
+      loadAll: async () => ({ ...disk }),
+      save: async (k, v) => { if (v === null) delete disk[k]; else disk[k] = v },
+      purgeSideFiles: async (keys) => { purged.push(keys) },
+    })
+    await kvInit()
+    await mod.wipeAnonLocal()
+    expect(Object.keys(disk)).toEqual(['visibleTypes'])
+    expect(purged).toEqual([['moabom_items', 'moabom_quotes', 'moabom_next_id', 'moabom_anthologies']])
+  })
+
+  it('파일 하나라도 못 지우면 실패로 알린다 (지웠다고 하지 않음)', async () => {
+    __setKvBackend({ loadAll: async () => ({}), save: async (_k, v) => { if (v === null) throw new Error('permission') } })
+    kvSet('moabom_items', '[1]')
+    await kvFlush().catch(() => {})
+    await expect(mod.wipeAnonLocal()).rejects.toThrow('kv-flush-failed')
   })
 })

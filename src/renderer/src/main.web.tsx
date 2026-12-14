@@ -13,7 +13,7 @@ import { checkOutage } from './utils/outage'
 import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
-import { kvInit } from './utils/kv'
+import { kvInit, kvFlush } from './utils/kv'
 import { isNativeApp, nativePlatform } from './utils/platform'
 import { kvGet, kvSet } from './utils/kv'
 import { installNativeAuthListener, shouldShowAppleHint, APPLE_HINT_TEXT, APPLE_HINT_KEY } from './native/nativeAuth'
@@ -186,7 +186,8 @@ async function bootstrap() {
         } else if (event === 'SIGNED_OUT') {
           // 다른 탭에서 로그아웃 — 이전 계정의 기록이 메모리에 남지 않게 새로 불러옴
           setAnonMode(false)
-          window.location.reload()
+          // 앱: 묶어 둔 저장(예: 계정으로 옮긴 뒤 지운 비로그인 기록)을 내보낸 뒤 새로고침
+          void kvFlush().catch(() => {}).finally(() => window.location.reload())
         }
       }, 0)
     })

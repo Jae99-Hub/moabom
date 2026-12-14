@@ -2833,6 +2833,12 @@ body:has(.modal-overlay, .dm-overlay, .dialog-overlay) .toast-stack { top: 16px;
 .st-btn.danger { background: transparent; color: var(--danger); border-color: rgba(239, 68, 68, 0.35); }
 .st-btn.danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.08); }
 .st-btn.small { height: 28px; padding: 0 12px; font-size: 12px; }
+/* 설정의 'Apple로 로그인' — 로그인 화면(.auth-apple-btn)과 같은 Apple 규정 모양: 검은 바탕 흰 글씨 + 로고 (어두운 테마는 반대).
+   크기는 옆의 Google 단추(st-btn primary)와 같다 */
+.st-btn.apple { display: inline-flex; align-items: center; gap: 6px; background: #000; border-color: #000; color: #fff; }
+.st-btn.apple:hover:not(:disabled) { background: #000; opacity: 0.85; }
+[data-theme='dark'] .st-btn.apple { background: #fff; border-color: #fff; color: #000; }
+[data-theme='dark'] .st-btn.apple:hover:not(:disabled) { background: #fff; }
 .st-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
 .st-dot.success { background: #10b981; }
 .st-dot.error { background: var(--danger); }
