@@ -54,6 +54,11 @@ export function isSameWork(e: AnthologyEntry, item: Item): boolean {
 /** 같은 문장인지 — 기기마다 번호가 달라 글자로 알아본다 */
 export const isSameQuote = (a: Pick<AnthologyQuote, 'text'>, q: Pick<Quote, 'text'>): boolean => norm(a.text) === norm(q.text)
 
+/** id로 작품을 찾는다. 없거나(숨긴 갈래 포함) id가 비었으면 null */
+export function findItem(list: Item[], id: number | null): Item | null {
+  return id != null ? list.find((i) => i.id === id) ?? null : null
+}
+
 /** 보관함에서 이 작품의 원본을 찾는다 (지웠거나 다른 계정이면 없음) */
 export function findSourceItem(e: AnthologyEntry, items: Item[]): Item | undefined {
   return items.find((i) => isSameWork(e, i))

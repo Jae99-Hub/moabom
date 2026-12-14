@@ -3,6 +3,7 @@ import { useStorePick } from '../store/useStore'
 import { useAnthology } from '../store/useAnthology'
 import { Item, ItemType } from '../types'
 import { TYPE_COLOR } from '../constants/itemMeta'
+import { useVisibleTypes } from '../utils/visibleTypes'
 import { buildForest, sortedNodes as sorted, type GenreNode } from '../utils/genreTree'
 
 const TYPES: { value: ItemType; label: string; color: string }[] = [
@@ -69,6 +70,8 @@ function GenreNodes({
 }
 
 export default function Sidebar() {
+  const visibleTypes = useVisibleTypes()
+  const shownTypes = TYPES.filter((t) => visibleTypes.includes(t.value))
   const { itemList, filters, setFilter, isSidebarOpen, closeSidebar, openSettings, openStats, openTrash } =
     useStorePick('itemList', 'filters', 'setFilter', 'isSidebarOpen', 'closeSidebar', 'openSettings', 'openStats', 'openTrash')
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['book', 'movie', 'drama', 'documentary']))
@@ -129,7 +132,7 @@ export default function Sidebar() {
       <div className="sidebar-stats">
         {([
           ['book', bookCount], ['movie', movieCount], ['drama', dramaCount], ['documentary', docCount],
-        ] as const).map(([type, count]) => {
+        ] as const).filter(([type]) => visibleTypes.includes(type)).map(([type, count]) => {
           const t = TYPES.find((x) => x.value === type)!
           const active = isTypeOnly(type)
           return (
@@ -168,7 +171,7 @@ export default function Sidebar() {
         <span className="nav-count">{itemList.length}</span>
       </button>
 
-      {TYPES.map((t) => {
+      {shownTypes.map((t) => {
         const forest = forests[t.value]
         const isOpen = expanded.has(t.value)
         const typeCount = itemList.filter((m) => m.item_type === t.value).length

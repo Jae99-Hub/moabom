@@ -8,8 +8,8 @@ import { STATUS_SHORT, TYPE_LABEL } from '../../constants/itemMeta'
 import { buildForest, sortedNodes } from '../../utils/genreTree'
 import NowBand from './NowBand'
 import { Cover, Icon, creatorOf, leafOf, pathOf } from './parts'
+import { useVisibleTypes } from '../../utils/visibleTypes'
 
-const TYPES: ItemType[] = ['book', 'movie', 'drama', 'documentary']
 
 const BookTile = React.memo(function BookTile({ item }: { item: Item }) {
   const checked = useStore((s) => s.checkedItems.includes(item.id))
@@ -62,6 +62,7 @@ function Shelf({ type, items }: { type: ItemType; items: Item[] }) {
 }
 
 export default function ShopShelves({ items, home, onDiary }: { items: Item[]; home: boolean; onDiary: () => void }) {
+  const TYPES = useVisibleTypes()
   const { selectItem, resetFilters, selectionMode, enterSelectionMode, exitSelectionMode, openAddModal } =
     useStorePick('selectItem', 'resetFilters', 'selectionMode', 'enterSelectionMode', 'exitSelectionMode', 'openAddModal')
 

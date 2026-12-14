@@ -1,5 +1,5 @@
 // 통계 계산 (화면 없이 순수 함수) — StatsModal에서 사용
-import { Item } from '../types'
+import { Item, ItemType } from '../types'
 import { parseDbDate } from './date'
 
 /** 완료한 날 — 완료일(read_date)이 없으면 기록한 날(created_at).
@@ -63,4 +63,14 @@ export function buildGenre(items: Item[]): [string, number][] {
     for (const name of names) map.set(name, (map.get(name) || 0) + 1)
   })
   return Array.from(map.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10)
+}
+
+/** 갈래별로 완료한 작품 수 — 주어진(보이는) 갈래만 키로 가진다 */
+export function countDoneByType(list: Item[], types: readonly ItemType[]): Partial<Record<ItemType, number>> {
+  const out: Partial<Record<ItemType, number>> = {}
+  for (const t of types) out[t] = 0
+  for (const m of list) {
+    if (m.status === 'done' && m.item_type in out) out[m.item_type]! += 1
+  }
+  return out
 }

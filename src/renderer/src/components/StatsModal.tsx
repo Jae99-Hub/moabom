@@ -3,7 +3,8 @@ import { useStore, useStorePick } from '../store/useStore'
 import { TYPE_COLOR, TYPE_TEXT_COLOR, typeEmojiLabel } from '../constants/itemMeta'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
-import { getDateYear, buildMonthly, buildRating, buildGenre, niceScale, MonthSlot, RatingStat } from '../utils/stats'
+import { getDateYear, buildMonthly, buildRating, buildGenre, niceScale, countDoneByType, MonthSlot, RatingStat } from '../utils/stats'
+import { useVisibleTypes } from '../utils/visibleTypes'
 
 // ── SVG 레이더 차트 (오각형) ────────────────────────────────────────
 
@@ -228,12 +229,8 @@ function StatsContent() {
     [top5Genres])
 
   // 타입별 완독 수
-  const byType = useMemo(() => ({
-    book:  itemList.filter((m) => m.status === 'done' && m.item_type === 'book').length,
-    movie: itemList.filter((m) => m.status === 'done' && m.item_type === 'movie').length,
-    drama: itemList.filter((m) => m.status === 'done' && m.item_type === 'drama').length,
-    documentary: itemList.filter((m) => m.status === 'done' && m.item_type === 'documentary').length,
-  }), [itemList])
+  const visibleTypes = useVisibleTypes()
+  const byType = useMemo(() => countDoneByType(itemList, visibleTypes), [itemList, visibleTypes])
 
   return (
     <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && closeStats()}>
@@ -275,26 +272,34 @@ function StatsContent() {
 
           {/* 타입별 */}
           <div className="stats-type-row">
-            <div className="stats-type-item">
-              <div className="stats-type-dot" style={{ background: TYPE_COLOR.book }} />
-              <span className="stats-type-label">📚 도서</span>
-              <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.book }}>{byType.book}권</span>
-            </div>
-            <div className="stats-type-item">
-              <div className="stats-type-dot" style={{ background: TYPE_COLOR.movie }} />
-              <span className="stats-type-label">🎬 영화</span>
-              <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.movie }}>{byType.movie}편</span>
-            </div>
-            <div className="stats-type-item">
-              <div className="stats-type-dot" style={{ background: TYPE_COLOR.drama }} />
-              <span className="stats-type-label">📺 드라마</span>
-              <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.drama }}>{byType.drama}편</span>
-            </div>
-            <div className="stats-type-item">
-              <div className="stats-type-dot" style={{ background: TYPE_COLOR.documentary }} />
-              <span className="stats-type-label">🎞️ 다큐</span>
-              <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.documentary }}>{byType.documentary}편</span>
-            </div>
+            {byType.book != null && (
+              <div className="stats-type-item">
+                <div className="stats-type-dot" style={{ background: TYPE_COLOR.book }} />
+                <span className="stats-type-label">📚 도서</span>
+                <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.book }}>{byType.book}권</span>
+              </div>
+            )}
+            {byType.movie != null && (
+              <div className="stats-type-item">
+                <div className="stats-type-dot" style={{ background: TYPE_COLOR.movie }} />
+                <span className="stats-type-label">🎬 영화</span>
+                <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.movie }}>{byType.movie}편</span>
+              </div>
+            )}
+            {byType.drama != null && (
+              <div className="stats-type-item">
+                <div className="stats-type-dot" style={{ background: TYPE_COLOR.drama }} />
+                <span className="stats-type-label">📺 드라마</span>
+                <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.drama }}>{byType.drama}편</span>
+              </div>
+            )}
+            {byType.documentary != null && (
+              <div className="stats-type-item">
+                <div className="stats-type-dot" style={{ background: TYPE_COLOR.documentary }} />
+                <span className="stats-type-label">🎞️ 다큐</span>
+                <span className="stats-type-num" style={{ color: TYPE_TEXT_COLOR.documentary }}>{byType.documentary}편</span>
+              </div>
+            )}
           </div>
 
           {/* 탭 */}
@@ -379,7 +384,7 @@ function StatsContent() {
               {/* 타입별 평균 평점 */}
               <div className="stats-section-header" style={{ marginTop: 16 }}>타입별 평균 평점</div>
               <div className="stats-type-rating">
-                {(['book', 'movie', 'drama', 'documentary'] as const).map((type) => {
+                {visibleTypes.map((type) => {
                   const typed = buildRating(itemList.filter((m) => m.item_type === type))
                   const COLOR = TYPE_COLOR[type]
                   const LABEL = typeEmojiLabel(type)

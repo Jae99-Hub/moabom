@@ -7,8 +7,8 @@ import type { Item, ItemType } from '../../types'
 import { TYPE_LABEL } from '../../constants/itemMeta'
 import { Bar, Cover, Icon, creatorOf, dayOf, pathOf, progressOf } from './parts'
 import { lastQuote, useItemQuotes } from './useItemQuotes'
+import { useVisibleTypes } from '../../utils/visibleTypes'
 
-const TYPES: ItemType[] = ['book', 'movie', 'drama', 'documentary']
 const byDateDesc = (a: Item, b: Item) => (a.read_date! < b.read_date! ? 1 : a.read_date! > b.read_date! ? -1 : b.id - a.id)
 
 function Entry({ item, quote }: { item: Item; quote?: string }) {
@@ -47,6 +47,7 @@ function Entry({ item, quote }: { item: Item; quote?: string }) {
 }
 
 export default function ShopDiary({ items, scroller }: { items: Item[]; scroller: React.RefObject<HTMLElement> }) {
+  const TYPES = useVisibleTypes()
   const { itemList, selectItem } = useStorePick('itemList', 'selectItem')
   const dated = useMemo(() => items.filter((i) => i.read_date && /^\d{4}-\d{2}/.test(i.read_date)).sort(byDateDesc), [items])
   const undated = useMemo(() => items.filter((i) => !i.read_date && (i.status === 'done' || i.status === 'dropped') && i.review?.trim()), [items])

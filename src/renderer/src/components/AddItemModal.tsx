@@ -10,6 +10,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { statusPatch, findDuplicate, validateForm } from '../utils/itemRules'
 import { josa } from '../utils/korean'
+import { getVisibleTypes, useVisibleTypes } from '../utils/visibleTypes'
 
 /** Electron이 붙이는 "Error invoking remote method '…': Error: " 접두어를 떼고 사용자용 문구만 남김 */
 function friendlyError(e: unknown): string {
@@ -86,6 +87,7 @@ function useRecentGenres(): string[] {
 // 예전엔 '기본 정보'·'기록' 탭으로 나뉘어 있어 검색 후 탭을 넘어가야 했고, 왼쪽 요약과 입력칸이 같은 내용을 두 번 보여 줬음.
 // 검색으로 채워지는 세부 정보(원제·저자·줄거리 등)는 '작품 정보 더 입력하기'로 접어 둔다.
 export default function AddItemModal() {
+  const visibleTypes = useVisibleTypes()
   const { isAddModalOpen, editingItem, closeAddModal, addItem, updateItem, selectItem, filters, itemList } =
     useStorePick('isAddModalOpen', 'editingItem', 'closeAddModal', 'addItem', 'updateItem', 'selectItem', 'filters', 'itemList')
 
@@ -128,10 +130,13 @@ export default function AddItemModal() {
     if (editingItem) {
       initial = buildEditForm(editingItem)
     } else {
-      const defaultType: ItemType =
+      const visible = getVisibleTypes()
+      const wanted: ItemType =
         filters.type !== 'all'
           ? (filters.type as ItemType)
           : ([...itemList].sort((a, b) => b.id - a.id)[0]?.item_type as ItemType | undefined) ?? 'book'
+      // 숨긴 갈래가 기본이면 첫 보이는 갈래로
+      const defaultType: ItemType = visible.includes(wanted) ? wanted : visible[0]
       initial = { ...DEFAULT_FORM, item_type: defaultType }
     }
     setForm(initial)
@@ -396,8 +401,8 @@ export default function AddItemModal() {
               </svg>
             </button>
           </div>
-          <div className="aim-types" role="group" aria-label="종류">
-            {TYPES.map(({ v, icon, l }) => (
+          {visibleTypes.length > 1 && <div className="aim-types" role="group" aria-label="종류">
+            {TYPES.filter(({ v }) => visibleTypes.includes(v)).map(({ v, icon, l }) => (
               <button
                 key={v}
                 className={`aim-type${form.item_type === v ? ' active' : ''}`}
@@ -407,7 +412,7 @@ export default function AddItemModal() {
                 <span aria-hidden="true">{icon}</span>{l}
               </button>
             ))}
-          </div>
+          </div>}
 
           <div className="aim-body">
             {/* ── 검색 ── */}

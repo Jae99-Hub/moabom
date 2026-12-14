@@ -6,8 +6,7 @@ import type { ItemType } from '../../types'
 import { TYPE_LABEL } from '../../constants/itemMeta'
 import { buildForest, sortedNodes, type GenreNode } from '../../utils/genreTree'
 import { Icon } from './parts'
-
-const TYPES: ItemType[] = ['book', 'movie', 'drama', 'documentary']
+import { useVisibleTypes } from '../../utils/visibleTypes'
 
 /** 고른 갈래까지 오는 길의 열쇠 — 'movie', 'movie/한국', 'movie/한국>드라마' */
 function pathKeys(type: string, genre: string): string[] {
@@ -22,8 +21,9 @@ function pathKeys(type: string, genre: string): string[] {
 
 export default function ShopTree({ openAll = false, onPicked }: { openAll?: boolean; onPicked?: () => void }) {
   const { itemList, filters, setFilter } = useStorePick('itemList', 'filters', 'setFilter')
-  const forests = useMemo(() => Object.fromEntries(TYPES.map((t) => [t, buildForest(itemList, t)])) as Record<ItemType, Map<string, GenreNode>>, [itemList])
-  const counts = useMemo(() => Object.fromEntries(TYPES.map((t) => [t, itemList.filter((i) => i.item_type === t).length])) as Record<ItemType, number>, [itemList])
+  const TYPES = useVisibleTypes()
+  const forests = useMemo(() => Object.fromEntries(TYPES.map((t) => [t, buildForest(itemList, t)])) as Record<ItemType, Map<string, GenreNode>>, [itemList, TYPES])
+  const counts = useMemo(() => Object.fromEntries(TYPES.map((t) => [t, itemList.filter((i) => i.item_type === t).length])) as Record<ItemType, number>, [itemList, TYPES])
   const onPath = pathKeys(filters.type, filters.genre)
   const [open, setOpen] = useState<Set<string>>(() => new Set(onPath))
 

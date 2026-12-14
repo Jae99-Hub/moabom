@@ -10,7 +10,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { reportProblem } from '../../utils/report'
 import { showToast } from '../../store/dialogs'
 import { josa } from '../../utils/korean'
-import { displayTitle, isSameQuote, isSameWork, quoteSource } from '../../utils/anthology'
+import { displayTitle, findItem, isSameQuote, isSameWork, quoteSource } from '../../utils/anthology'
 import Thumb from './Thumb'
 
 // '작품집에 담기' 창 — 담을 글을 고르고(감상은 기본 선택, 명문장·명대사는 하나씩), 새 작품집 제목을 붙이거나 있던 작품집을 고른다.
@@ -33,7 +33,7 @@ function PickerDialog({ req }: { req: PickerRequest }) {
   const itemList = useStore((s) => s.itemList)
 
   const [itemId, setItemId] = useState<number | null>(req.itemId)
-  const item = itemId != null ? itemList.find((i) => i.id === itemId) ?? null : null
+  const item = findItem(itemList, itemId)
   const [quotes, setQuotes] = useState<Quote[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(new Set())
