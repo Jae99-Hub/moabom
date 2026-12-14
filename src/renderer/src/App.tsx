@@ -65,6 +65,13 @@ export default function App() {
 
   return (
     <ErrorBoundary>
+      {!typesChosen ? (
+        // 갈래를 고르는 동안에는 뒤의 화면을 그리지 않는다 (Tab으로 빠져나가지 않게). 불러오기(fetchAll)는 위에서 이미 시작했다
+        <div className={`app${shop ? ' shop-app' : ''}`}>
+          <TypePicker onDone={() => setTypesChosen(true)} />
+          <DialogHost />
+        </div>
+      ) : (
       <div className={`app${shop ? ' shop-app' : ''}`}>
         {shop ? <ShopShell /> : <>
         <Header />
@@ -96,8 +103,8 @@ export default function App() {
         <TrashModal />
         <OnboardingTour />
         <DialogHost />
-        {!typesChosen && <TypePicker onDone={() => setTypesChosen(true)} />}
       </div>
+      )}
     </ErrorBoundary>
   )
 }
