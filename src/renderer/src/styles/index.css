@@ -122,6 +122,8 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:foc
 /* Layout */
 /* 휴대폰 브라우저는 100vh가 주소창까지 포함해 아래가 잘림 → 보이는 높이(dvh) 우선 */
 .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+/* 아이폰 상태 표시줄·옆 홈 표시 자리 (데스크톱·웹 브라우저에서는 0). 밑은 화면마다 따로 띄움 */
+.app { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 .app-body { display: flex; flex: 1; overflow: hidden; }
 
 /* Header */
@@ -1662,7 +1664,7 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:foc
   align-items: center;
   justify-content: center;
   background: var(--bg-primary);
-  padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 24px 24px;
 }
 
 .auth-card {
@@ -1925,7 +1927,7 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:foc
   .sidebar {
     position: fixed;
     left: 0;
-    top: var(--header-height);
+    top: calc(var(--header-height) + env(safe-area-inset-top, 0px));
     bottom: 0;
     z-index: 100;
     transform: translateX(-110%);
@@ -2989,8 +2991,12 @@ body:has(.modal-overlay, .dm-overlay, .dialog-overlay) .toast-stack { top: 16px;
   .st-modal { width: 100vw; max-height: 90dvh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; animation: slideUpMobile 0.25s ease; }
   .st-body { padding: 8px 14px calc(24px + env(safe-area-inset-bottom, 0px)); }
   .st-row { flex-wrap: wrap; }
+  /* 로그인 전 줄: 글은 카드 폭 전체, 단추는 아래 줄에 같은 너비로 */
+  .st-row-signin .st-row-text { flex: 1 1 100%; }
+  .st-row-signin .st-row-actions { flex: 1 1 100%; }
+  .st-row-signin .st-row-actions .st-btn { flex: 1 1 0; min-width: 0; justify-content: center; }
 
-  .aim { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; animation: slideUpMobile 0.25s ease; }
+  .aim { padding-top: env(safe-area-inset-top, 0px); width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; animation: slideUpMobile 0.25s ease; }
   .aim-header { padding: 14px 12px 10px 16px; }
   .aim-types { padding: 0 16px 12px; gap: 4px; }
   .aim-type { font-size: 13px; gap: 4px; }
@@ -3002,3 +3008,6 @@ body:has(.modal-overlay, .dm-overlay, .dialog-overlay) .toast-stack { top: 16px;
   .aim-footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
 a.st-btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* 서버 점검·오프라인 화면의 두 단추: 보조 단추도 주 단추와 같은 옆 여백 */
+.center-actions .btn-secondary { flex: 0 0 auto; padding: 0 20px; white-space: nowrap; }

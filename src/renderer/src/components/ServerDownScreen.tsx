@@ -16,7 +16,7 @@ export default function ServerDownScreen({ kind, onRetry, onContinueAnonymous }:
     <CenterScreen>
       <p role="alert" style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{c.title}</p>
       <p style={{ fontSize: 13, opacity: 0.7, margin: 0, maxWidth: 360 }}>{c.body}</p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
+      <div className="center-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
         <button className="btn-primary" onClick={onRetry}>다시 시도</button>
         <button className="btn-secondary" onClick={onContinueAnonymous}>로그인 없이 쓰기</button>
       </div>

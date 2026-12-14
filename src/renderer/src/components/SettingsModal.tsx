@@ -69,11 +69,11 @@ function fmtSize(bytes: number): string {
 }
 
 /** 한 줄 설정 — 왼쪽에 이름·설명, 오른쪽에 버튼 */
-function Row({ label, desc, children, tone }: {
-  label: React.ReactNode; desc?: React.ReactNode; children?: React.ReactNode; tone?: 'warn'
+function Row({ label, desc, children, tone, className }: {
+  label: React.ReactNode; desc?: React.ReactNode; children?: React.ReactNode; tone?: 'warn'; className?: string
 }) {
   return (
-    <div className="st-row">
+    <div className={className ? `st-row ${className}` : 'st-row'}>
       <div className="st-row-text">
         <div className="st-row-label">{label}</div>
         {desc && <div className={`st-row-desc${tone === 'warn' ? ' warn' : ''}`}>{desc}</div>}
@@ -428,6 +428,7 @@ export default function SettingsModal() {
                   </>
                 ) : (
                   <Row
+                    className="st-row-signin"
                     label="로그인하지 않았어요"
                     desc={signingIn
                       ? '브라우저에서 로그인을 마쳐 주세요'
