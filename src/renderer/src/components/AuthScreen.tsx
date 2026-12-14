@@ -102,7 +102,7 @@ export default function AuthScreen({ onContinueAnonymous }: Props) {
         <p className="auth-notice">
           로그인하면 여러 기기에서 기록을 함께 볼 수 있어요
         </p>
-        {isNativeApp() && <p className="auth-notice">{APPLE_HINT_TEXT}</p>}
+        {nativePlatform() === 'ios' && <p className="auth-notice">{APPLE_HINT_TEXT}</p>}
 
         {onContinueAnonymous && (
           <>

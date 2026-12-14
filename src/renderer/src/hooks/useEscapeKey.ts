@@ -13,6 +13,11 @@ function onKeyDown(e: KeyboardEvent): void {
   top.run()
 }
 
+/** Esc에 응답할 창·메뉴가 열려 있는지 (안드로이드 뒤로 가기가 앱을 내릴지 닫을지 가름) */
+export function hasActiveEscapeHandler(): boolean {
+  return stack.length > 0
+}
+
 let installed = false
 
 /** active일 때 Esc를 누르면 onEscape 실행 (다른 창이 위에 열려 있으면 그 창이 먼저) */

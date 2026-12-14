@@ -1,5 +1,6 @@
 // 로그인·로그아웃 — 로그인 화면과 설정 창이 같은 코드를 쓰도록 한 곳에
 import { supabase, isSupabaseConfigured } from './supabaseClient'
+import { isAppleCancel } from '../native/nativeAuth'
 import { isNativeApp, nativePlatform, SITE_ORIGIN } from '../utils/platform'
 
 export type InAppBrowser = 'kakao' | 'android' | 'ios'
@@ -90,8 +91,8 @@ export async function startAppleSignIn(): Promise<string | null> {
     if (error) return `잠시 뒤 다시 시도해 주세요. (${error.message})`
     return null
   } catch (e) {
+    if (isAppleCancel(e)) return null // 사용자가 닫음
     const msg = e instanceof Error ? e.message : String(e)
-    if (/cancel/i.test(msg) || (e as { code?: string })?.code === '1001') return null // 사용자가 닫음
     return `잠시 뒤 다시 시도해 주세요. (${msg})`
   }
 }
