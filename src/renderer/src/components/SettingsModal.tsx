@@ -4,11 +4,14 @@ import { useAnthology } from '../store/useAnthology'
 import { confirmDialog, alertDialog, showToast } from '../store/dialogs'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
-import { startGoogleSignIn, signOutHere } from '../api/auth'
+import { startGoogleSignIn, signOutHere, getAppleAuthorizationCode } from '../api/auth'
+import { deleteMyAccount } from '../api/account'
+import { clearAnonLocal } from '../api/webApi'
+import DeleteAccountDialog from './DeleteAccountDialog'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
 import { TypeChips } from './TypePicker'
-import { isNativeApp } from '../utils/platform'
+import { isNativeApp, nativePlatform } from '../utils/platform'
 import { useVisibleTypes } from '../utils/visibleTypes'
 import { setLook, useLook, setPalette, usePalette } from '../utils/look'
 
@@ -84,6 +87,7 @@ export default function SettingsModal() {
   // 로그인한 계정 (데스크톱은 동기화 서비스, 웹은 Supabase에서 읽음)
   const [account, setAccount] = useState<{ email: string; name: string }>({ email: '', name: '' })
   const [signingIn, setSigningIn] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   useEscapeKey(closeSettings, isSettingsOpen)
   const modalRef = useRef<HTMLDivElement>(null)
   useFocusTrap(modalRef, isSettingsOpen)
@@ -292,6 +296,24 @@ export default function SettingsModal() {
     setAccount({ email: '', name: '' }); setSyncStatus('idle')
   }
 
+  // 계정 삭제 — 로그인 정보는 그때그때 읽는다 (Apple 연결 끊기·서버 삭제가 쓸 토큰)
+  const handleDeleteAccount = async (): Promise<void> => {
+    const { supabase } = await import('../api/supabaseClient')
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) throw new Error('로그인이 필요해요. 다시 로그인한 뒤 시도해 주세요.')
+    await deleteMyAccount({
+      provider: (session.user.app_metadata?.provider as string | undefined) ?? null,
+      platform: nativePlatform(),
+      getAppleCode: getAppleAuthorizationCode,
+      accessToken: session.access_token,
+      rpc: async (fn) => { const { error } = await supabase.rpc(fn); return { error } },
+      clearLocal: clearAnonLocal,
+      signOut: signOutHere,
+    })
+    showToast('계정을 삭제했어요')
+    window.location.reload() // 로그인 화면으로
+  }
+
   const handleCheckUpdate = async () => {
     setUpdateState('checking')
     await window.updaterBridge?.checkForUpdates()
@@ -355,6 +377,11 @@ export default function SettingsModal() {
                         <button className="st-btn subtle" onClick={handleSignOut}>로그아웃</button>
                       </div>
                     </div>
+                    {!isElectron && (
+                      <Row label="계정 삭제" desc="모든 기록이 클라우드에서 영구히 지워져요" tone="warn">
+                        <button className="st-btn danger" onClick={() => setDeleteOpen(true)}>계정 삭제</button>
+                      </Row>
+                    )}
                     {isElectron && (
                       <Row
                         label={<><span className={`st-dot ${syncStatus}`} aria-hidden="true" />클라우드 동기화</>}
@@ -561,6 +588,13 @@ export default function SettingsModal() {
           </section>
         </div>
       </div>
+      {deleteOpen && (
+        <DeleteAccountDialog
+          onClose={() => setDeleteOpen(false)}
+          onDelete={handleDeleteAccount}
+          onError={(m) => showToast(m)}
+        />
+      )}
     </div>
   )
 }

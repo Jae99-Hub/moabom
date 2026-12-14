@@ -10,7 +10,7 @@ import { reportProblem } from '../utils/report'
 import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbResult } from '../types'
 import type { Anthology } from '../types/anthology'
 import { anthologyOn } from '../utils/anthologySetting'
-import { kvGet, kvSet } from '../utils/kv'
+import { kvGet, kvSet, kvRemove } from '../utils/kv'
 import { apiUrl } from '../utils/platform'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
@@ -19,6 +19,11 @@ const ANON = {
   quotes:  'moabom_quotes',
   nextId:  'moabom_next_id',
   anthologies: 'moabom_anthologies',
+}
+
+/** 계정 삭제 뒤 이 기기에 남은 기록을 지운다 (보이는 종류 설정 visibleTypes는 남김) */
+export function clearAnonLocal(): void {
+  for (const key of Object.values(ANON)) kvRemove(key)
 }
 
 function anonLoad<T>(key: string, def: T): T {

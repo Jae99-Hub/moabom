@@ -47,3 +47,9 @@ export async function signOutHere(): Promise<void> {
   if (!isSupabaseConfigured || !supabase) return
   await supabase.auth.signOut({ scope: 'local' })
 }
+
+/** Apple 로그인 때 받은 일회용 코드를 새로 받아 온다 (계정 삭제 때 Apple 연결을 끊는 데 씀).
+ *  아이폰 앱 연결(Task 10)에서 채운다 — 그 전에는 쓸 수 없다 */
+export async function getAppleAuthorizationCode(): Promise<string> {
+  throw new Error('아이폰 앱에서만 쓸 수 있어요')
+}

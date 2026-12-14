@@ -2665,7 +2665,8 @@ button:focus-visible, [role="button"]:focus-visible, a:focus-visible, select:foc
   justify-content: center;
   transition: opacity 0.15s;
 }
-.btn-danger-solid:hover { opacity: 0.9; }
+.btn-danger-solid:hover:not(:disabled) { opacity: 0.9; }
+.btn-danger-solid:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ── 화면 아래 알림 (되돌리기 등) ───────────────────────────────── */
 .toast-stack {
