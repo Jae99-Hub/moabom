@@ -4,7 +4,7 @@ import { useAnthology } from '../store/useAnthology'
 import { confirmDialog, alertDialog, showToast } from '../store/dialogs'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
-import { startGoogleSignIn, signOutHere, getAppleAuthorizationCode } from '../api/auth'
+import { startGoogleSignIn, startAppleSignIn, signOutHere, getAppleAuthorizationCode } from '../api/auth'
 import { deleteMyAccount } from '../api/account'
 import { clearAnonLocal } from '../api/webApi'
 import { kvFlush } from '../utils/kv'
@@ -90,6 +90,7 @@ export default function SettingsModal() {
   // 로그인한 계정 (데스크톱은 동기화 서비스, 웹은 Supabase에서 읽음)
   const [account, setAccount] = useState<{ email: string; name: string }>({ email: '', name: '' })
   const [signingIn, setSigningIn] = useState(false)
+  const [appleSigningIn, setAppleSigningIn] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   useEscapeKey(closeSettings, isSettingsOpen)
   const modalRef = useRef<HTMLDivElement>(null)
@@ -136,6 +137,7 @@ export default function SettingsModal() {
     setShowRestoreList(false)
     setShowManage(false)
     setSigningIn(false)
+    setAppleSigningIn(false)
     loadData()
     window.updaterBridge?.getVersion().then(setCurrentVersion).catch(() => {})
 
@@ -287,6 +289,14 @@ export default function SettingsModal() {
     if (message) { setSigningIn(false); void alertDialog(message, '로그인하지 못했어요') }
   }
 
+  // Apple 로그인 (아이폰 앱만) — 로그인 화면과 같게: 직접 닫으면 아무 말 없이, 성공하면 로그인 상태가 바뀌어 화면이 새로 그려짐
+  const handleAppleSignIn = async () => {
+    setAppleSigningIn(true)
+    const message = await startAppleSignIn()
+    setAppleSigningIn(false)
+    if (message) void alertDialog(message, '로그인하지 못했어요')
+  }
+
   const handleSignOut = async () => {
     const ok = await confirmDialog({
       title: '로그아웃할까요?',
@@ -410,9 +420,14 @@ export default function SettingsModal() {
                         ? '로그인하면 여러 기기에서 기록을 함께 볼 수 있어요'
                         : '지금 기록은 이 브라우저에만 저장돼요'}
                   >
-                    <button className="st-btn primary" onClick={handleSignIn} disabled={signingIn}>
+                    <button className="st-btn primary" onClick={handleSignIn} disabled={signingIn || appleSigningIn}>
                       {signingIn ? '기다리는 중…' : 'Google로 로그인'}
                     </button>
+                    {nativePlatform() === 'ios' && (
+                      <button className="st-btn" onClick={() => { void handleAppleSignIn() }} disabled={signingIn || appleSigningIn} aria-busy={appleSigningIn}>
+                        {appleSigningIn ? '로그인 중…' : 'Apple로 로그인'}
+                      </button>
+                    )}
                   </Row>
                 )}
                 <Row label="개인정보처리방침" desc="어떤 정보를 어떻게 쓰는지 읽어 볼 수 있어요">
