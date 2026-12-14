@@ -13,7 +13,7 @@ import DeleteAccountDialog from './DeleteAccountDialog'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
 import { TypeChips } from './TypePicker'
-import { isNativeApp, nativePlatform } from '../utils/platform'
+import { isNativeApp, nativePlatform, SITE_ORIGIN } from '../utils/platform'
 import { useVisibleTypes } from '../utils/visibleTypes'
 import { setLook, useLook, setPalette, usePalette } from '../utils/look'
 
@@ -411,6 +411,19 @@ export default function SettingsModal() {
                     </button>
                   </Row>
                 )}
+                <Row label="개인정보처리방침" desc="어떤 정보를 어떻게 쓰는지 읽어 볼 수 있어요">
+                  <a
+                    className="st-btn subtle small"
+                    href={`${SITE_ORIGIN}/privacy.html`}
+                    target="_blank"
+                    rel="noopener"
+                    onClick={(e) => {
+                      if (!isNativeApp()) return // 웹은 새 탭, 데스크톱은 메인 프로세스가 기본 브라우저로 연다
+                      e.preventDefault()
+                      void import('@capacitor/browser').then(({ Browser }) => Browser.open({ url: `${SITE_ORIGIN}/privacy.html` }))
+                    }}
+                  >읽어 보기</a>
+                </Row>
               </div>
             </section>
           )}

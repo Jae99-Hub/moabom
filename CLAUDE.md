@@ -33,5 +33,6 @@
 - **키는 코드·채팅에 쓰지 않는다.** 데스크톱 검색 키는 빌드할 때 `.env`의 `MAIN_VITE_*`에서 들어간다(없으면 빌드가 멈춤).
 - **Supabase에 칸을 새로 쓰면 먼저 표에 칸을 추가한다.** 없는 칸을 보내면 그 저장이 통째로 실패한다.
   `scripts/check-schema.mjs`의 목록에도 넣는다(배포 스크립트가 먼저 검사함). 표 변경 SQL은 `supabase/hardening.sql`에.
+- **스토어 앱은 몇 주 늦게 바뀐다.** Supabase 표는 칸을 더하기만 하고(지우기·이름 바꾸기 금지, 새 칸은 기본값), api/*.js는 예전 요청 모양을 계속 받는다.
 - 로그인은 PKCE(`supabaseClient.ts`의 `flowType: 'pkce'`)만 받는다.
 - 데스크톱 로그인은 `http://localhost:3000`(앱이 띄우는 작은 서버) → `moabom://`로 돌아온다. Supabase Site URL이 이 주소다.
