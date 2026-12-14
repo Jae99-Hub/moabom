@@ -14,16 +14,19 @@ export default function DeleteAccountDialog({ onClose, onDelete, onError }: {
   const [typed, setTyped] = useState('')
   const [working, setWorking] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const inFlight = useRef(false)
   useFocusTrap(ref, true)
   useEscapeKey(() => { if (!working) onClose() }, true, 2)
 
   const run = async (): Promise<void> => {
-    if (working || typed !== CONFIRM_WORD) return
+    if (inFlight.current || working || typed.trim() !== CONFIRM_WORD) return
+    inFlight.current = true
     setWorking(true)
     try {
       await onDelete()
     } catch (e) {
       onError(e instanceof Error && e.message ? e.message : '계정을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+      inFlight.current = false
       setWorking(false)
     }
   }
@@ -33,7 +36,7 @@ export default function DeleteAccountDialog({ onClose, onDelete, onError }: {
       <div className="dialog" ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="del-acct-title">
         <div className="dialog-title" id="del-acct-title">계정을 삭제할까요?</div>
         <div className="dialog-message">
-          이 계정의 모든 기록·명대사·작품집·휴지통이 클라우드에서 영구히 지워져요. 되돌릴 수 없어요. PC 앱에 남은 기록은 그 PC에서 따로 지워야 해요.
+          이 계정의 모든 기록·명대사·작품집·휴지통이 클라우드에서 영구히 지워져요. 되돌릴 수 없어요. PC 앱에 남은 기록은 그 PC에서 따로 지워야 해요. 이 휴대폰에서 로그인 없이 쓴 기록도 함께 지워져요.
         </div>
         {step === 2 && (
           <label className="dialog-message" style={{ display: 'block', marginTop: 14 }}>
@@ -59,7 +62,7 @@ export default function DeleteAccountDialog({ onClose, onDelete, onError }: {
             <button
               className="btn-danger-solid dialog-btn"
               onClick={() => { void run() }}
-              disabled={typed !== CONFIRM_WORD || working}
+              disabled={typed.trim() !== CONFIRM_WORD || working}
               aria-busy={working}
             >
               {working ? '지우는 중…' : '계정 삭제'}

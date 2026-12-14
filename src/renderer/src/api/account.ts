@@ -9,7 +9,7 @@ export interface DeleteAccountDeps {
   accessToken: string
   fetcher?: typeof fetch
   rpc: (fn: 'delete_my_account') => Promise<{ error: unknown }>
-  clearLocal: () => void
+  clearLocal: () => void | Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -38,6 +38,7 @@ export async function deleteMyAccount(deps: DeleteAccountDeps): Promise<void> {
   if (deps.provider === 'apple' && deps.platform === 'ios') await revokeApple(deps)
   const { error } = await deps.rpc('delete_my_account')
   if (error) throw new Error(errorMessage(error))
-  deps.clearLocal()
-  await deps.signOut()
+  await deps.clearLocal()
+  // 서버 계정은 이미 지워졌다 — 로그아웃이 실패해도 삭제는 성공으로 본다
+  try { await deps.signOut() } catch { /* 이미 없는 계정의 로그아웃 실패는 무시 */ }
 }

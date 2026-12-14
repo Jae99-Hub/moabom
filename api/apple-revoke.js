@@ -38,14 +38,7 @@ async function handle(req) {
 
   const supabaseUrl = process.env.VITE_SUPABASE_URL
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY
-  const { APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY, APPLE_CLIENT_ID } = process.env
-  if (!supabaseUrl || !anonKey || !APPLE_TEAM_ID || !APPLE_KEY_ID || !APPLE_PRIVATE_KEY || !APPLE_CLIENT_ID) {
-    return json({ error: 'Apple 연결 끊기가 아직 준비되지 않았어요.' }, 500)
-  }
-
-  let code = ''
-  try { code = String((await req.json())?.code || '') } catch { /* 본문 없음 */ }
-  if (!code) return json({ error: '코드가 없어요.' }, 400)
+  if (!supabaseUrl || !anonKey) return json({ error: 'Apple 연결 끊기가 아직 준비되지 않았어요.' }, 500)
 
   // 1. 로그인한 사용자인지 확인
   try {
@@ -54,6 +47,16 @@ async function handle(req) {
   } catch {
     return json({ error: '로그인 확인에 실패했어요.' }, 502)
   }
+
+  const { APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_CLIENT_ID } = process.env
+  const APPLE_PRIVATE_KEY = (process.env.APPLE_PRIVATE_KEY || '').trim().replace(/^["']|["']$/g, '')
+  if (!APPLE_TEAM_ID || !APPLE_KEY_ID || !APPLE_PRIVATE_KEY || !APPLE_CLIENT_ID) {
+    return json({ error: 'Apple 연결 끊기가 아직 준비되지 않았어요.' }, 500)
+  }
+
+  let code = ''
+  try { code = String((await req.json())?.code || '') } catch { /* 본문 없음 */ }
+  if (!code) return json({ error: '코드가 없어요.' }, 400)
 
   try {
     const clientSecret = await makeClientSecret({

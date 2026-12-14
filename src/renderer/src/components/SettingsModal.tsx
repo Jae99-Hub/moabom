@@ -7,6 +7,8 @@ import { useFocusTrap } from '../hooks/useFocusTrap'
 import { startGoogleSignIn, signOutHere, getAppleAuthorizationCode } from '../api/auth'
 import { deleteMyAccount } from '../api/account'
 import { clearAnonLocal } from '../api/webApi'
+import { kvFlush } from '../utils/kv'
+import { TOAST_AFTER_RELOAD_KEY } from './DialogHost'
 import DeleteAccountDialog from './DeleteAccountDialog'
 import { OtherScopeInfo, AutoBackupInfo } from '../types'
 import { josa } from '../utils/korean'
@@ -307,10 +309,11 @@ export default function SettingsModal() {
       getAppleCode: getAppleAuthorizationCode,
       accessToken: session.access_token,
       rpc: async (fn) => { const { error } = await supabase.rpc(fn); return { error } },
-      clearLocal: clearAnonLocal,
+      clearLocal: async () => { clearAnonLocal(); await kvFlush() }, // 앱은 파일 삭제가 늦게 나가므로 끝까지 기다림
       signOut: signOutHere,
     })
-    showToast('계정을 삭제했어요')
+    // 새로고침하면 화면의 알림이 사라지므로, 다음 화면이 보여 주도록 적어 둠
+    try { sessionStorage.setItem(TOAST_AFTER_RELOAD_KEY, '계정을 삭제했어요') } catch { /* 저장 불가면 알림만 생략 */ }
     window.location.reload() // 로그인 화면으로
   }
 

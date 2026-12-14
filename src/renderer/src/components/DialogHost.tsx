@@ -1,13 +1,22 @@
-import React, { useRef } from 'react'
-import { useDialogStore, closeConfirm, dismissToast } from '../store/dialogs'
+import React, { useEffect, useRef } from 'react'
+import { useDialogStore, closeConfirm, dismissToast, showToast } from '../store/dialogs'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
+
+/** 새로고침 직전에 적어 두면 다음 화면에서 한 번 보여 주는 알림 */
+export const TOAST_AFTER_RELOAD_KEY = 'moabom:toast'
 
 /** 앱 안 확인창과 아래쪽 알림을 그리는 곳 (App과 로그인 화면에 하나씩) */
 export default function DialogHost() {
   const confirm = useDialogStore((s) => s.confirm)
   const toasts = useDialogStore((s) => s.toasts)
   const downOnBackdrop = useRef(false)
+  useEffect(() => {
+    try {
+      const m = sessionStorage.getItem(TOAST_AFTER_RELOAD_KEY)
+      if (m) { sessionStorage.removeItem(TOAST_AFTER_RELOAD_KEY); showToast(m) }
+    } catch { /* 저장소를 못 읽으면 건너뜀 */ }
+  }, [])
   const isAlert = confirm?.cancelText === ''
   // 되돌릴 수 없는 작업은 처음 포커스를 '취소'에 둠 (Enter를 길게 눌러 바로 지워지지 않게)
   const focusCancel = !!confirm?.danger && !isAlert

@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 // @ts-expect-error — Vercel 함수는 JS라 타입 선언이 없음
 import { makeClientSecret } from '../../api/_apple.js'
+// @ts-expect-error — Vercel 함수는 JS라 타입 선언이 없음
+import handler from '../../api/apple-revoke.js'
 
 const b64 = (s: string): Uint8Array => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
 const text = (s: string): unknown => JSON.parse(new TextDecoder().decode(b64(s)))
@@ -34,5 +36,48 @@ describe('Apple client secret', () => {
     const { pem } = await makePem()
     const jwt: string = await makeClientSecret({ teamId: 'T', keyId: 'K', clientId: 'c', privateKeyPem: pem.replace(/\n/g, '\\n'), now: 1 })
     expect(jwt.split('.')).toHaveLength(3)
+  })
+})
+
+describe('apple-revoke 함수', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+  const url = 'https://x.app/api/apple-revoke'
+  const post = (headers: Record<string, string> = {}) =>
+    new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ code: 'c' }) })
+
+  function stub(userOk: boolean) {
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://sb.test')
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon')
+    const fetchMock = vi.fn(async (u: string) => new Response('{}', { status: String(u).includes('/auth/v1/user') && !userOk ? 401 : 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+  const appleCalls = (m: ReturnType<typeof vi.fn>) => m.mock.calls.filter((c) => String(c[0]).includes('appleid.apple.com')).length
+
+  it('Authorization 없으면 401, Apple 호출 없음', async () => {
+    const m = stub(true)
+    const res = (await handler(post())) as Response
+    expect(res.status).toBe(401)
+    expect(m).not.toHaveBeenCalled()
+  })
+
+  it('Supabase가 토큰을 거절하면 401, Apple 호출 없음', async () => {
+    const m = stub(false)
+    const res = (await handler(post({ authorization: 'Bearer bad' }))) as Response
+    expect(res.status).toBe(401)
+    expect(appleCalls(m)).toBe(0)
+  })
+
+  it('GET은 405', async () => {
+    stub(true)
+    expect(((await handler(new Request(url))) as Response).status).toBe(405)
+  })
+
+  it('앱 출처의 OPTIONS는 204와 허용 헤더', async () => {
+    const res = (await handler(new Request(url, { method: 'OPTIONS', headers: { origin: 'capacitor://localhost' } }))) as Response
+    expect(res.status).toBe(204)
+    expect(res.headers.get('access-control-allow-origin')).toBe('capacitor://localhost')
+    expect(res.headers.get('access-control-allow-methods')).toBe('POST, OPTIONS')
+    expect(res.headers.get('access-control-allow-headers')).toBe('authorization, content-type')
   })
 })
