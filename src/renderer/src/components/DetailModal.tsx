@@ -10,6 +10,7 @@ import { statusPatch } from '../utils/itemRules'
 import { reportProblem } from '../utils/report'
 import { josa, shortTitle } from '../utils/korean'
 import { useAnthology } from '../store/useAnthology'
+import { formatShareText, shareText, canShowShare } from '../native/share'
 import { displayTitle, isSameWork } from '../utils/anthology'
 
 /** '작품집에 담기' — 작품집 사용이 켜져 있을 때만 그린다(기본 켜짐). 누르면 담을 글과 작품집을 고르는 창이 열린다 */
@@ -357,6 +358,16 @@ function DetailContent({ item }: { item: Item }) {
           {isBook ? '명문장' : '명대사'}
         </button>
         <div style={{ flex: 1 }} />
+        {canShowShare() && (
+          <button className="btn-secondary" onClick={() => { void shareText({ title: item.title, text: formatShareText(item) }) }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+              <polyline points="16 6 12 2 8 6" />
+              <line x1="12" y1="2" x2="12" y2="15" />
+            </svg>
+            공유
+          </button>
+        )}
         <button className="btn-secondary" onClick={() => openAddModal(item)}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
             <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />

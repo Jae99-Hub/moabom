@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { tap } from '../native/haptics'
 import { useShallow } from 'zustand/react/shallow'
 import { Item, ItemFormData, ItemType, FilterState, QuoteSearchResult } from '../types'
 import type { SyncStatus, SyncConflict } from '../api/syncService'
@@ -205,6 +206,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   addItem: async (data) => {
     const item = await window.api.items.insert(data)
+    tap()
     await get().fetchAll()
     scheduleSync(get().triggerSync)
     return item
@@ -212,6 +214,7 @@ export const useStore = create<AppState>((set, get) => ({
 
   updateItem: async (id, data) => {
     await window.api.items.update(id, data)
+    tap()
     await get().fetchAll()
     scheduleSync(get().triggerSync)
   },

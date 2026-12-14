@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { tap } from '../native/haptics'
 
 interface Props {
   value: number | null
@@ -28,11 +29,11 @@ export default function StarRating({ value, onChange, readonly = false, size = 2
             className={`star${filled ? ' filled' : half ? ' half' : ''}`}
             style={{ fontSize: size, cursor: readonly ? 'default' : 'pointer' }}
             onMouseEnter={() => !readonly && setHovered(star)}
-            onClick={() => !readonly && onChange?.(star)}
+            onClick={() => { if (!readonly) { tap(); onChange?.(star) } }}
             role={readonly ? undefined : 'button'}
             aria-label={readonly ? undefined : `별점 ${star}점`}
             tabIndex={readonly ? undefined : 0}
-            onKeyDown={(e) => { if (!readonly && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onChange?.(star) } }}
+            onKeyDown={(e) => { if (!readonly && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); onChange?.(star) } }}
           >
             {filled || half ? '★' : '☆'}
           </span>

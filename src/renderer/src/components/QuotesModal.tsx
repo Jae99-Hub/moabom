@@ -5,6 +5,7 @@ import { confirmDialog } from '../store/dialogs'
 import { quoteWord } from '../constants/itemMeta'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useFocusTrap } from '../hooks/useFocusTrap'
+import { formatShareText, shareText, canShowShare } from '../native/share'
 import { reportProblem, codeSuffix } from '../utils/report'
 
 /** 쪽·회차 번호 — 1 이상의 정수만 (0쪽은 저장돼도 보이지 않고 맨 앞에 정렬되던 문제) */
@@ -298,6 +299,15 @@ export default function QuotesModal() {
                           )}
                         </div>
                         <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          {canShowShare() && item && (
+                            <button className="btn-text" onClick={() => { void shareText({ title: item.title, text: formatShareText(item, q) }) }} aria-label="공유" title="공유">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                                <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+                                <polyline points="16 6 12 2 8 6" />
+                                <line x1="12" y1="2" x2="12" y2="15" />
+                              </svg>
+                            </button>
+                          )}
                           <button className="btn-text" onClick={() => startEdit(q)} aria-label="고치기" title="고치기">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
