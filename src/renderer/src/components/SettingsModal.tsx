@@ -424,6 +424,10 @@ export default function SettingsModal() {
                     }}
                   >읽어 보기</a>
                 </Row>
+                <div className="st-row-desc" style={{ padding: '4px 16px 12px' }}>
+                  영화·드라마 정보는 TMDB에서 가져와요. 이 앱은 TMDB API를 쓰지만 TMDB의 인증이나 보증을 받지 않았어요.<br />
+                  책 정보는 Google Books에서 가져와요.
+                </div>
               </div>
             </section>
           )}

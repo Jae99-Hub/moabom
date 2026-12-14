@@ -1,0 +1,18 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "public/delete-account.html",
+          "public/privacy.html"
+        ],
+        "createdAt": "2026-12-14T05:56:50.570Z",
+        "reason": "#faf7f1 is moabom's approved brand background (시안 I, app splash/icon); legal pages match the app"
+      }
+    ]
+  }
+}
