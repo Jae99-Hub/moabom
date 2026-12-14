@@ -68,12 +68,27 @@ create trigger moabom_touch_anthologies
   before insert or update on public.anthologies
   for each row execute function public.moabom_touch_updated_at();
 
+-- ⑤ 실행 전 확인 (읽기만 함 — 아래 줄들의 맨 앞 '-- '를 지우고 select 하나씩 실행해 결과만 본다)
+--    기대하는 결과:
+--      a) postgres 역할: rolbypassrls = true 이거나, 아래 b)에서 세 표의 owner가 postgres
+--      b) 세 표 모두 owner = postgres, relforcerowsecurity = false (true면 소유자도 정책에 막혀 일부 기록이 안 지워질 수 있음)
+--      c) auth.users를 가리키는 표의 confdeltype이 모두 'c'(cascade). 'a'(no action)가 있으면 계정 삭제가 막힌다
+--      d) 마지막 줄이 true
+-- select rolname, rolbypassrls from pg_roles where rolname = 'postgres';
+-- select c.relname, pg_get_userbyid(c.relowner) as owner, c.relrowsecurity, c.relforcerowsecurity
+--   from pg_class c where c.oid in ('public.items'::regclass, 'public.quotes'::regclass, 'public.anthologies'::regclass);
+-- select conrelid::regclass as 표, conname, confdeltype from pg_constraint
+--   where confrelid = 'auth.users'::regclass and contype = 'f';
+-- select has_table_privilege('postgres', 'auth.users', 'delete');
+
 -- ⑤ 계정 삭제 (앱 안의 '계정 삭제' 버튼이 부른다. 앱 스토어 심사에 필요)
 --    로그인한 본인의 명대사·작품·작품집을 지우고 계정(auth.users)까지 지운다. 남의 기록은 건드리지 않는다.
 --    · 로그인 정보(auth.uid())가 없으면 아무것도 지우지 않고 오류를 낸다.
 --    · 영구삭제 정책(휴지통에 있는 것만)과 달리 이 함수는 계정 전체를 지우는 것이 목적이라 휴지통 여부를 보지 않는다.
 --    · 반드시 postgres 역할로 만들어야 한다 (SQL Editor 기본값). auth.users를 지우려면 그 권한이 필요하다.
---    · auth.users를 지우면 로그인 기록 등(identities·sessions)은 Supabase가 연결해 둔 cascade로 같이 지워진다.
+--    · auth.users를 지우면 로그인 기록 등(identities·sessions)은 Supabase가 연결해 둔 cascade로 같이 지워질 것이다
+--      (위 ⑤ 실행 전 확인 c)로 확인).
+--    · 세 표를 지운 뒤에도 기록이 남아 있으면(정책에 막힌 경우 등) 계정을 지우지 않고 전체를 되돌린다.
 --    실행하지 않으면: 앱의 '계정 삭제'가 실패한다 (그 외 기능은 영향 없음).
 create or replace function public.delete_my_account()
 returns void
@@ -90,6 +105,12 @@ begin
   delete from public.quotes where user_id = uid;
   delete from public.items where user_id = uid;
   delete from public.anthologies where user_id = uid;
+  -- 정책 등으로 일부가 조용히 안 지워졌다면 계정만 지워 기록이 고아가 되지 않게 멈춘다 (호출 전체가 되돌려짐)
+  if exists (select 1 from public.items where user_id = uid)
+     or exists (select 1 from public.quotes where user_id = uid)
+     or exists (select 1 from public.anthologies where user_id = uid) then
+    raise exception '기록이 남아 있어 계정을 지우지 않았어요';
+  end if;
   delete from auth.users where id = uid;
 end $$;
 
