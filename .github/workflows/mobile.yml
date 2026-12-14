@@ -55,15 +55,17 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    # 참고(처음 한 번 확인할 것):
+    # - App Store 업로드는 Apple이 요구하는 최신 Xcode(SDK)로 빌드해야 한다. runner의 Xcode가 낮으면 거절될 수 있다.
+    # - 클라우드 서명(-allowProvisioningUpdates)을 쓰려면 ASC API 키 권한이 Admin이어야 한다.
+    # - 첫 아카이브가 개발용 프로필을 못 만들면: 기기 1대를 개발자 계정에 등록하거나,
+    #   아카이브에 CODE_SIGN_IDENTITY="Apple Distribution" 을 줘서 배포 서명으로 바로 만든다.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-
       # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
       - name: 서버 확인 (제출할 때만)
         if: startsWith(github.ref_name, 'submit-')
@@ -72,10 +74,22 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: node scripts/supabase-ping.mjs
 
-      - run: npm run build:app
+      - name: 설치
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+
+      # build:app 대신 이 플랫폼만 sync한다.
+      - name: 웹 빌드·iOS sync
+        run: npx vite build --config vite.web.config.ts --mode app --outDir dist/app && npx cap sync ios
+
+      - name: Xcode 버전 찍기
+        run: xcodebuild -version
 
       # altool은 ~/.appstoreconnect/private_keys/AuthKey_<id>.p8 에서 키를 찾는다. xcodebuild도 같은 파일을 쓴다.
       - name: App Store Connect 키 파일 놓기
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
@@ -138,10 +152,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
@@ -149,12 +159,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - run: npm ci
-
       # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
       - name: 서버 확인 (제출할 때만)
         if: startsWith(github.ref_name, 'submit-')
@@ -163,12 +167,25 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: node scripts/supabase-ping.mjs
 
-      - run: npm run build:app
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: 설치
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+
+      - name: 웹 빌드·Android sync
+        run: npx vite build --config vite.web.config.ts --mode app --outDir dist/app && npx cap sync android
 
       - name: 키스토어 풀기
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+        run: |
+          KS="$RUNNER_TEMP/release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$KS"
+          echo "ANDROID_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
       - name: 앱 버전 정하기
         run: echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
@@ -176,12 +193,20 @@ jobs:
       - name: aab 빌드
         if: startsWith(github.ref_name, 'build-android-') || startsWith(github.ref_name, 'submit-android-')
         working-directory: android
-        run: ./gradlew bundleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew bundleRelease
 
       - name: apk 빌드
         if: startsWith(github.ref_name, 'apk-android-')
         working-directory: android
-        run: ./gradlew assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew assembleRelease
 
       - uses: actions/upload-artifact@v4
         if: startsWith(github.ref_name, 'apk-android-')
@@ -197,6 +222,8 @@ jobs:
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
+      # 주의: Play에서 앱이 아직 "초안(draft)" 상태면 API는 status: draft만 받는다. 그 경우 아래 status를 draft로 바꾼다.
+      # TODO: r0adkll/upload-google-play@v1 은 나중에 전체 커밋 SHA로 고정한다(받아서 찾지 않고 확인되면).
       # 주의: 새 앱의 "맨 처음" 업로드는 Play Console에서 손으로 해야 한다(구글 규칙). 그 뒤부터 이 단계가 된다.
       # 트랙은 내부 테스트(internal). 나중에 비공개 테스트(closed testing)로 바꾸려면 track을 alpha로 바꾼다.
       - name: Google Play 업로드 (submit 태그만)
@@ -211,4 +238,4 @@ jobs:
 
       - name: 키스토어 지우기
         if: always()
-        run: rm -f "$ANDROID_KEYSTORE_PATH"
+        run: rm -f "$RUNNER_TEMP/release.jks"

@@ -6,6 +6,9 @@
 	<string>app-store-connect</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
+	<!-- 빌드 번호는 워크플로의 run_number가 정한다. Xcode가 멋대로 바꾸지 않게 끈다. -->
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
 	<key>destination</key>
 	<string>export</string>
 	<!-- teamID는 여기에 적지 않는다. 빌드할 때 워크플로가 plutil로 넣는다. -->
