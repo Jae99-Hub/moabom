@@ -10,6 +10,7 @@ import DialogHost from './components/DialogHost'
 import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
+import { kvInit } from './utils/kv'
 
 // 화면 오류만 보고 (성능 추적·화면 녹화 없음, 개발 중엔 보내지 않음).
 // 주소의 검색어·로그인 코드·계정 id는 지우고 보낸다.
@@ -136,6 +137,7 @@ async function bootstrap() {
   }
 
   try {
+    await kvInit() // 앱에서 기기 파일의 비로그인 기록을 메모리로 올린다 (웹은 할 일 없음)
     await setupWebApi()
 
     // 만료된 로그인을 연결 문제로 갱신하지 못했으면 저장된 계정으로 연다 (요청이 실패하면 그 오류를 보여 줌)

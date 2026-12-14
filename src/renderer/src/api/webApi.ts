@@ -1,7 +1,7 @@
 /**
  * 웹(브라우저) 환경에서 window.api를 구현합니다.
  * - 로그인 시: Supabase (PostgreSQL)
- * - 비로그인 시: localStorage
+ * - 비로그인 시: 기기 저장소(kv — 웹은 localStorage, 앱은 기기 파일)
  */
 
 import { supabase, isSupabaseConfigured, storedUserId } from './supabaseClient'
@@ -10,6 +10,7 @@ import { reportProblem } from '../utils/report'
 import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbResult } from '../types'
 import type { Anthology } from '../types/anthology'
 import { anthologyOn } from '../utils/anthologySetting'
+import { kvGet, kvSet } from '../utils/kv'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
 const ANON = {
@@ -20,11 +21,11 @@ const ANON = {
 }
 
 function anonLoad<T>(key: string, def: T): T {
-  try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? def } catch { return def }
+  try { return JSON.parse(kvGet(key) ?? 'null') ?? def } catch { return def }
 }
 function anonSave(key: string, val: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(val))
+    kvSet(key, JSON.stringify(val))
   } catch {
     // 브라우저 저장 공간(보통 5MB)이 가득 참 — 직접 넣은 표지가 많으면 생김. 조용히 버리면 기록이 사라지므로 알린다
     throw new Error('이 브라우저의 저장 공간이 가득 찼어요. 로그인하면 공간 걱정 없이 기록할 수 있어요.')
