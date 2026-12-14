@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { Item, ItemFormData, FilterState, QuoteSearchResult } from '../types'
+import { Item, ItemFormData, ItemType, FilterState, QuoteSearchResult } from '../types'
 import type { SyncStatus, SyncConflict } from '../api/syncService'
 import { showToast, confirmDialog } from './dialogs'
 import { josa, shortTitle } from '../utils/korean'
+import { getVisibleTypes, subscribeVisibleTypes, ALL_TYPES } from '../utils/visibleTypes'
 
 interface AppState {
   itemList: Item[]
@@ -138,6 +139,12 @@ export function applyFilters(list: Item[], filters: FilterState, quoteItemIds?: 
   return result
 }
 
+/** 보이는 갈래만 남긴다. 네 갈래 모두면 같은 배열을 그대로 돌려준다 (숨기기만 하고 지우지 않음) */
+export function filterVisible(list: Item[], types: readonly ItemType[]): Item[] {
+  if (ALL_TYPES.every((t) => types.includes(t))) return list
+  return list.filter((m) => types.includes(m.item_type))
+}
+
 /** 새로 받은 목록에서 내용이 그대로인 항목은 이전 객체를 재사용 → 바뀐 카드만 다시 그려짐 */
 function reuseUnchanged(prev: Item[], next: Item[]): Item[] {
   const byId = new Map(prev.map((m) => [m.id, m]))
@@ -190,7 +197,7 @@ export const useStore = create<AppState>((set, get) => ({
   syncAutoMerged: 0,
 
   fetchAll: async () => {
-    const list = await window.api.items.getAll()
+    const list = filterVisible(await window.api.items.getAll(), getVisibleTypes())
     const prev = get().itemList
     const next = reuseUnchanged(prev, list)
     if (next !== prev) set({ itemList: next })
@@ -392,3 +399,10 @@ export function selectFilteredItems(s: Pick<AppState, 'itemList' | 'filters' | '
 export function useFilteredItems(): Item[] {
   return useStore(selectFilteredItems)
 }
+
+// 보이는 갈래가 바뀌면 숨긴 갈래로 걸려 있던 거르기를 풀고 목록을 다시 불러온다
+subscribeVisibleTypes(() => {
+  const { filters, setFilter, fetchAll } = useStore.getState()
+  if (filters.type !== 'all' && !getVisibleTypes().includes(filters.type)) setFilter('type', 'all')
+  void fetchAll()
+})
