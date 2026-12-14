@@ -88,6 +88,8 @@ create trigger moabom_touch_anthologies
 --    · 반드시 postgres 역할로 만들어야 한다 (SQL Editor 기본값). auth.users를 지우려면 그 권한이 필요하다.
 --    · auth.users를 지우면 로그인 기록 등(identities·sessions)은 Supabase가 연결해 둔 cascade로 같이 지워질 것이다
 --      (위 ⑤ 실행 전 확인 c)로 확인).
+--    · 운영 DB 확인(2026-12-14): items·quotes·settings는 no action이라 함수가 먼저 지운다.
+--      예전 booklog_* 표들은 cascade라 계정을 지우면 그 사람의 booklog 행도 함께 지워진다.
 --    · 세 표를 지운 뒤에도 기록이 남아 있으면(정책에 막힌 경우 등) 계정을 지우지 않고 전체를 되돌린다.
 --    실행하지 않으면: 앱의 '계정 삭제'가 실패한다 (그 외 기능은 영향 없음).
 create or replace function public.delete_my_account()
@@ -105,6 +107,8 @@ begin
   delete from public.quotes where user_id = uid;
   delete from public.items where user_id = uid;
   delete from public.anthologies where user_id = uid;
+  -- settings 표는 앱이 쓰지 않지만 auth.users를 no action으로 가리켜, 행이 있으면 계정 삭제가 막힌다 (2026-12-14 확인: 0행)
+  delete from public.settings where user_id = uid;
   -- 정책 등으로 일부가 조용히 안 지워졌다면 계정만 지워 기록이 고아가 되지 않게 멈춘다 (호출 전체가 되돌려짐)
   if exists (select 1 from public.items where user_id = uid)
      or exists (select 1 from public.quotes where user_id = uid)
