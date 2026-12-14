@@ -45,7 +45,11 @@ export default function App() {
 
   // 앱 마운트 시 데이터 로드
   useEffect(() => {
-    fetchAll()
+    fetchAll().catch((e) => {
+      console.error('첫 불러오기 실패:', e)
+      // 웹·앱은 이 신호로 서버 멈춤/인터넷 끊김 안내를 띄운다 (데스크톱은 듣는 곳이 없음)
+      window.dispatchEvent(new CustomEvent('moabom:load-failed', { detail: e }))
+    })
     // 작품집: 켠 사람만 불러온다. App은 계정이 바뀔 때마다 새로 그려지므로 그 계정의 작품집으로 처음부터
     void useAnthology.getState().load({ fresh: true })
   }, [])

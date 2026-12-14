@@ -7,6 +7,9 @@ import { setupWebApi } from './api/webApi'
 import { supabase, isSupabaseConfigured, storedUserId } from './api/supabaseClient'
 import AuthScreen from './components/AuthScreen'
 import DialogHost from './components/DialogHost'
+import CenterScreen from './components/CenterScreen'
+import ServerDownScreen from './components/ServerDownScreen'
+import { checkOutage } from './utils/outage'
 import { useStore } from './store/useStore'
 import { confirmDialog, showToast } from './store/dialogs'
 import { applySavedLook, applySavedPalette } from './utils/look'
@@ -46,21 +49,6 @@ applySavedLook()
 applySavedPalette()
 const root = ReactDOM.createRoot(rootEl)
 
-function CenterScreen({ children }: { children: React.ReactNode }) {
-  return (
-    <div style={{
-      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      height: '100dvh', gap: 12, padding: '0 24px', textAlign: 'center',
-      background: 'var(--bg-primary)', color: 'var(--text-primary)',
-    }}>
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ opacity: 0.6 }} aria-hidden="true">
-        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-      </svg>
-      {children}
-    </div>
-  )
-}
-
 const LoadingScreen = () => <CenterScreen><p style={{ fontSize: 14, opacity: 0.6, margin: 0 }}>불러오는 중...</p></CenterScreen>
 
 function ErrorScreen({ message }: { message: string }) {
@@ -72,6 +60,35 @@ function ErrorScreen({ message }: { message: string }) {
     </CenterScreen>
   )
 }
+
+// ── 서버가 멈췄을 때 / 인터넷이 끊겼을 때 ─────────────────────────
+let outageReported = false
+/** 연결 실패의 원인을 가려 안내 화면을 띄운다. 연결 문제가 아니면 false (아무것도 바꾸지 않음) */
+async function showOutageIfAny(): Promise<boolean> {
+  const kind = await checkOutage()
+  if (kind === 'ok') return false
+  if (kind === 'server-down' && !outageReported) {
+    outageReported = true
+    Sentry.captureMessage('supabase-unreachable')
+  }
+  shownUid = undefined
+  root.render(
+    <ServerDownScreen
+      kind={kind}
+      onRetry={() => window.location.reload()}
+      onContinueAnonymous={() => { setAnonMode(true); renderApp(null) }}
+    />,
+  )
+  return true
+}
+
+let loadFailedHandled = false
+// 첫 목록 불러오기가 실패하면 App이 알려 준다 (App.tsx). 한 번만 원인을 살핀다
+window.addEventListener('moabom:load-failed', () => {
+  if (loadFailedHandled) return
+  loadFailedHandled = true
+  void showOutageIfAny()
+})
 
 // ── 로그인 없이 쓰기 (이 브라우저에 저장) ──────────────────────────
 const ANON_KEY = 'moabom_anon_mode'
@@ -142,6 +159,7 @@ async function bootstrap() {
 
     // 만료된 로그인을 연결 문제로 갱신하지 못했으면 저장된 계정으로 연다 (요청이 실패하면 그 오류를 보여 줌)
     const { data: { session }, error } = await supabase.auth.getSession()
+    if (error && await showOutageIfAny()) return
     const uid = session?.user.id ?? (error ? storedUserId() : null)
     if (uid) {
       setAnonMode(false)
