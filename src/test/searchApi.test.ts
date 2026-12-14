@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 // @ts-expect-error — Vercel 함수는 JS라 타입 선언이 없음
-import { canonicalRedirect, normalizeQuery } from '../../api/_shared.js'
+import { canonicalRedirect, normalizeQuery, withCors, APP_ORIGINS } from '../../api/_shared.js'
 
 const follow = (url: string): string | null => {
   const res = canonicalRedirect(new Request(url)) as Response | null
@@ -29,5 +29,53 @@ describe('검색 서버 주소 정리', () => {
   it('이모지를 반으로 자르지 않고, 자른 뒤 끝 공백도 정리', () => {
     expect(Array.from(normalizeQuery('a'.repeat(99) + '😀😀'))).toHaveLength(100)
     expect(normalizeQuery('a'.repeat(99) + ' b')).toBe('a'.repeat(99))
+  })
+})
+
+describe('앱 출처 CORS', () => {
+  const run = (origin: string | null, res: Response = new Response('[]')) =>
+    withCors(new Request('https://x.app/api/books?q=a', origin ? { headers: { origin } } : {}), res) as Response
+
+  it('앱 출처 목록', () => {
+    expect(APP_ORIGINS).toEqual(['capacitor://localhost', 'https://localhost'])
+  })
+
+  it('capacitor origin gets ACAO', () => {
+    const res = run('capacitor://localhost')
+    expect(res.headers.get('access-control-allow-origin')).toBe('capacitor://localhost')
+    expect(res.headers.get('vary')).toContain('Origin')
+  })
+
+  it('https://localhost (Android)도 허용', () => {
+    expect(run('https://localhost').headers.get('access-control-allow-origin')).toBe('https://localhost')
+  })
+
+  it('other origin gets no ACAO', () => {
+    const res = run('https://evil.example')
+    expect(res.headers.get('access-control-allow-origin')).toBeNull()
+    expect(res.headers.get('vary')).toContain('Origin')
+  })
+
+  it('same-origin web request keeps Vary', () => {
+    const res = run(null)
+    expect(res.headers.get('access-control-allow-origin')).toBeNull()
+    expect(res.headers.get('vary')).toContain('Origin')
+  })
+
+  it('308 리다이렉트(헤더 수정 불가)도 감싸고 status·location·본문 유지', async () => {
+    const redirect = canonicalRedirect(new Request('https://x.app/api/books?q=Dune')) as Response
+    const res = run('capacitor://localhost', redirect)
+    expect(res.status).toBe(308)
+    expect(res.headers.get('location')).toBe('https://x.app/api/books?q=dune')
+    expect(res.headers.get('access-control-allow-origin')).toBe('capacitor://localhost')
+  })
+
+  it('원래 Vary가 있으면 합치고, 본문·상태·캐시 헤더 유지', async () => {
+    const orig = new Response('{"a":1}', { status: 502, headers: { Vary: 'Accept-Encoding', 'Cache-Control': 'no-store' } })
+    const res = run('https://localhost', orig)
+    expect(res.status).toBe(502)
+    expect(res.headers.get('vary')).toBe('Accept-Encoding, Origin')
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await res.text()).toBe('{"a":1}')
   })
 })

@@ -1,5 +1,5 @@
 // 도서 검색 (Google Books) — 검색 키를 브라우저 코드에 두지 않으려고 서버에서 대신 요청한다
-import { fromOurSite, json, readQuery, canonicalRedirect } from './_shared.js'
+import { fromOurSite, json, readQuery, canonicalRedirect, withCors } from './_shared.js'
 
 // 서울에서 실행 — Google Books는 요청한 곳의 나라에 따라 결과가 달라서(미국에서 요청하면 한국 책이 빠지거나
 // 일시 오류 503이 잦음) 한국 사용자가 직접 검색할 때와 같은 결과가 나오게 한다
@@ -45,6 +45,10 @@ function scoreTitle(title, query) {
 }
 
 export default async function handler(req) {
+  return withCors(req, await handle(req))
+}
+
+async function handle(req) {
   if (!fromOurSite(req)) return json({ error: '허용되지 않은 요청이에요.' }, 403)
   const redirect = canonicalRedirect(req)
   if (redirect) return redirect

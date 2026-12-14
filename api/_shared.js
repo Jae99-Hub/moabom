@@ -49,3 +49,19 @@ export function canonicalRedirect(req) {
   target.searchParams.set('q', q)
   return Response.redirect(target.toString(), 308)
 }
+
+/** 앱(Capacitor) 화면의 출처 — iOS는 capacitor://localhost, Android는 https://localhost */
+export const APP_ORIGINS = ['capacitor://localhost', 'https://localhost']
+
+/** 앱에서 온 요청이면 그 출처에 한해 응답을 읽을 수 있게 한다.
+ *  Vary: Origin은 언제나 붙임 — 하루 동안 저장되는 검색 결과가 출처마다 섞이지 않게.
+ *  Response.redirect 같은 응답은 헤더를 못 고치므로 새 Response로 다시 만든다 */
+export function withCors(req, res) {
+  const headers = new Headers(res.headers)
+  const vary = headers.get('Vary')
+  const hasOrigin = vary && vary.split(',').some((v) => v.trim().toLowerCase() === 'origin')
+  if (!hasOrigin) headers.set('Vary', vary ? `${vary}, Origin` : 'Origin')
+  const origin = req.headers.get('origin')
+  if (origin && APP_ORIGINS.includes(origin)) headers.set('Access-Control-Allow-Origin', origin)
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}

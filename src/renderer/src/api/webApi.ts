@@ -11,6 +11,7 @@ import type { Item, Quote, QuoteSearchResult, TrashItem, GoogleBookResult, TmdbR
 import type { Anthology } from '../types/anthology'
 import { anthologyOn } from '../utils/anthologySetting'
 import { kvGet, kvSet } from '../utils/kv'
+import { apiUrl } from '../utils/platform'
 
 // ── Anonymous localStorage 헬퍼 ──────────────────────────────────
 const ANON = {
@@ -249,7 +250,7 @@ async function searchViaServer(path: 'books' | 'tmdb', query: string): Promise<u
   const q = Array.from(query.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()).slice(0, 100).join('').trim()
   let res: Response
   try {
-    res = await fetch(`/api/${path}?q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(15000) })
+    res = await fetch(apiUrl(`/api/${path}?q=${encodeURIComponent(q)}`), { signal: AbortSignal.timeout(15000) })
   } catch {
     throw new Error('검색 응답이 없어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')
   }
