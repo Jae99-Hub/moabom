@@ -100,6 +100,8 @@
     빌드가 클라우드 서명(`-allowProvisioningUpdates`)을 쓰므로 "앱 관리" 권한 키로는 "Cloud signing permission error"로 막힘(2026-12-15 submit-ios-2). 먼저 만든 "Moabom Upload"(`C694D66692`, 앱 관리)는 2026-12-15 무효화함. 바탕화면의 `AuthKey_C694D66692.p8`도 지워도 됨
 - [x] 2026-12-15 Play Console(개발자 계정 GoyoJae, 개인)에 앱 만듦: 이름 '모아봄 - 책·영화 기록장', 패키지 `com.jae99.moabom`, 한국어, 앱·무료, 앱 ID 4973303635844324191
   - 개인 계정이라 정식 출시 전에 비공개 테스트(테스터 12명 이상, 14일)를 거쳐야 함
+- [x] 2026-12-15 첫 안드로이드 빌드 성공: `apk-android-4`(APK, 버전 코드 9), `build-android-3`(AAB, 버전 코드 10, 1.6.10). 버전 코드는 GitHub Actions 실행 번호라 늘 커짐
+  - 앞의 실패: apple-sign-in 플러그인의 옛 proguard 설정(AGP 9) → `scripts/fix-native-plugins.mjs`(postinstall)로 고침. `ANDROID_KEYSTORE_PASSWORD`가 키와 달랐음 → 다시 넣음. 이제 빌드 앞 '키스토어 확인' 단계가 먼저 알려 줌
 - [ ] Google Play는 첫 업로드를 Play Console에서 손으로 한다 (그 뒤부터 `submit-android-*` 태그로 자동 제출)
 - [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수) 실행.
   ⑥(서버 깨우기 함수)은 선택이에요. 지금은 `keepalive.yml`이 표를 읽어서 깨우므로 실행하지 않아도 돼요.
