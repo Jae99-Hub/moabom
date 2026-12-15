@@ -201,6 +201,21 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$KS"
           echo "ANDROID_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
+      # 서명 전에 키스토어·비밀번호를 먼저 확인한다. 값은 찍지 않고, 파일 크기·해시 앞부분(내 PC 파일과 비교용)과 결과만 찍는다.
+      - name: 키스토어 확인
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "키스토어 크기: $(stat -c %s "$ANDROID_KEYSTORE_PATH") 바이트, sha256 앞 16자리: $(sha256sum "$ANDROID_KEYSTORE_PATH" | cut -c1-16)"
+          case "$ANDROID_KEYSTORE_PASSWORD" in *[[:space:]]*) echo "::warning::ANDROID_KEYSTORE_PASSWORD에 공백이나 줄바꿈이 들어 있어요";; esac
+          if keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "키스토어 비밀번호·별칭 확인됨"
+          else
+            echo "::error::키스토어를 열 수 없어요. ANDROID_KEYSTORE_PASSWORD(또는 ANDROID_KEY_ALIAS)가 키스토어와 맞지 않거나, 위 해시가 내 PC 파일과 달라요(ANDROID_KEYSTORE_B64 손상)."
+            exit 1
+          fi
+
       - name: 앱 버전 정하기
         run: echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 
