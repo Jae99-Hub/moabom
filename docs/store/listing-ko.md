@@ -103,7 +103,7 @@
     조건 `assertion.repository == 'Jae99-Hub/moabom'` → 이 리포의 GitHub Actions만 로그인 가능
   - 서비스 계정에 "작업 부하 ID 사용자" 역할: `principalSet://…/workloadIdentityPools/github/attribute.repository/Jae99-Hub/moabom`만
   - Play Console 사용자 및 권한: 서비스 계정을 모아봄 앱에만 초대, "앱 정보 보기"·"앱 품질 정보 보기"·"앱을 테스트 트랙으로 출시"만(프로덕션 출시 불가)
-  - 아직 실제 업로드로 확인하지 않음 → 다음 `submit-android-*` 태그에서 확인
+  - 확인함: `submit-android-1`(2026-12-15)이 키 없이 로그인해 1.6.10(버전 코드 11)을 내부 테스트에 올림 → Play Console "내부 테스터에게 제공됨"
   - 업로드 키는 `문서\모아봄 서명키\moabom-upload.jks`(별칭 `upload`, CN=minjae jung, C=KR, 10,000일). 파일과 비밀번호를 함께 백업할 것
   - App Store Connect API 키는 모아봄 전용 "Moabom CI"(**관리자** 권한): `ASC_KEY_ID`=`6JAJF7ZJNL`, `ASC_ISSUER_ID`=`b58c3052-63a5-4862-bb6a-42633efa8c58`, `ASC_KEY_P8`=`AuthKey_6JAJF7ZJNL.p8` 내용 전체.
     빌드가 클라우드 서명(`-allowProvisioningUpdates`)을 쓰므로 "앱 관리" 권한 키로는 "Cloud signing permission error"로 막힘(2026-12-15 submit-ios-2). 먼저 만든 "Moabom Upload"(`C694D66692`, 앱 관리)는 2026-12-15 무효화함. 바탕화면의 `AuthKey_C694D66692.p8`도 지워도 됨
