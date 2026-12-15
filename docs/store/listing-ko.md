@@ -102,7 +102,9 @@
   - 개인 계정이라 정식 출시 전에 비공개 테스트(테스터 12명 이상, 14일)를 거쳐야 함
 - [x] 2026-12-15 첫 안드로이드 빌드 성공: `apk-android-4`(APK, 버전 코드 9), `build-android-3`(AAB, 버전 코드 10, 1.6.10). 버전 코드는 GitHub Actions 실행 번호라 늘 커짐
   - 앞의 실패: apple-sign-in 플러그인의 옛 proguard 설정(AGP 9) → `scripts/fix-native-plugins.mjs`(postinstall)로 고침. `ANDROID_KEYSTORE_PASSWORD`가 키와 달랐음 → 다시 넣음. 이제 빌드 앞 '키스토어 확인' 단계가 먼저 알려 줌
-- [ ] Google Play는 첫 업로드를 Play Console에서 손으로 한다 (그 뒤부터 `submit-android-*` 태그로 자동 제출)
+- [x] Google Play 첫 업로드를 Play Console에서 손으로 함 (2026-12-15, 내부 테스트 트랙, 1.6.10 버전 코드 10, `build-android-3`의 AAB). 그 뒤부터 `submit-android-*` 태그로 자동 제출(서비스 계정 JSON 필요)
+  - 테스터 목록 '모아봄 테스터'(계정 주인 Gmail 1명). 참여 링크: https://play.google.com/apps/internaltest/4700898028023238562
+  - Play 앱 서명은 Google 관리 키(기본값). 우리 `.jks`는 업로드 키
 - [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수) 실행.
   ⑥(서버 깨우기 함수)은 선택이에요. 지금은 `keepalive.yml`이 표를 읽어서 깨우므로 실행하지 않아도 돼요.
 - [x] `public/privacy.html`·`public/delete-account.html`의 운영자 이름·연락처 이메일·Supabase 서버 위치(서울) 채움 → 웹 배포 남음
