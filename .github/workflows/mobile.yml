@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
       - name: 서버 확인 (제출할 때만)
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       # 제출 전에 서버가 살아 있는지 확인. 죽어 있으면 여기서 멈춘다.
       - name: 서버 확인 (제출할 때만)
