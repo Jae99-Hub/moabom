@@ -17,7 +17,7 @@
 #   ANDROID_KEYSTORE_PASSWORD    키스토어 비밀번호
 #   ANDROID_KEY_ALIAS            키 별칭
 #   ANDROID_KEY_PASSWORD         키 비밀번호
-#   PLAY_SERVICE_ACCOUNT_JSON    Google Play 업로드용 서비스 계정 JSON 내용 전체
+#   (Google Play 업로드는 Secrets 없이 키 없는 로그인으로 한다. android 작업의 "Google 로그인" 단계 참고)
 #
 # 빌드 번호는 실행 번호(github.run_number), 앱 버전은 package.json의 version.
 # 비밀 값은 echo로 찍지 않는다. 임시 키 파일은 끝에서 항상 지운다.
@@ -157,6 +157,10 @@ jobs:
       startsWith(github.ref_name, 'apk-android-')
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # id-token: Google Play 업로드 때 키 파일 없이 GitHub 신분증(OIDC)으로 Google에 로그인하려고 필요하다.
+    permissions:
+      contents: read
+      id-token: write
     env:
       VERSION_CODE: ${{ github.run_number }}
     steps:
@@ -251,15 +255,27 @@ jobs:
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
 
+      # 키 파일 없는 로그인(Workload Identity Federation). 조직 정책이 서비스 계정 키 만들기를 막아 두어서 이 방법을 쓴다.
+      # Google Cloud 프로젝트 Book(730581442897)의 풀 github / 공급업체 moabom이 이 리포(Jae99-Hub/moabom)의 토큰만 받는다.
+      # 서비스 계정 moabom-play-upload는 Play Console에서 모아봄 앱의 "테스트 트랙으로 출시" 권한만 있다(프로덕션 출시 불가).
+      # 잠깐 쓰는 로그인 파일만 만들고, 이 액션이 작업 끝에 지운다. 남의 액션이라 커밋 SHA로 고정한다.
+      - name: Google 로그인 (submit 태그만, 키 없음)
+        id: gcp-auth
+        if: startsWith(github.ref_name, 'submit-android-')
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: projects/730581442897/locations/global/workloadIdentityPools/github/providers/moabom
+          service_account: moabom-play-upload@book-496515.iam.gserviceaccount.com
+
       # 주의: Play에서 앱이 아직 "초안(draft)" 상태면 API는 status: draft만 받는다. 그 경우 아래 status를 draft로 바꾼다.
-      # 서비스 계정 비밀을 받는 남의 액션이라 태그(v1) 대신 커밋 SHA로 고정한다. 올리려면 새 v1의 SHA를 확인해 바꾼다.
-      # 주의: 새 앱의 "맨 처음" 업로드는 Play Console에서 손으로 해야 한다(구글 규칙). 그 뒤부터 이 단계가 된다.
+      # 남의 액션이라 태그(v1) 대신 커밋 SHA로 고정한다. 올리려면 새 v1의 SHA를 확인해 바꾼다.
+      # 새 앱의 "맨 처음" 업로드는 Play Console에서 손으로 해야 했다(구글 규칙) → 2026-12-15 내부 테스트로 손으로 올려 끝냄.
       # 트랙은 내부 테스트(internal). 나중에 비공개 테스트(closed testing)로 바꾸려면 track을 alpha로 바꾼다.
       - name: Google Play 업로드 (submit 태그만)
         if: startsWith(github.ref_name, 'submit-android-')
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJson: ${{ steps.gcp-auth.outputs.credentials_file_path }}
           packageName: com.jae99.moabom
           releaseFiles: android/app/build/outputs/bundle/release/*.aab
           track: internal

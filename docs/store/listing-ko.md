@@ -90,11 +90,20 @@
   - `APPLE_CLIENT_ID` — 꼭 `com.jae99.moabom` (앱 번들 ID. Services ID가 아님) — 두 프로젝트 모두 넣음(2026-12-14)
   - `VITE_SUPABASE_URL` — Supabase 프로젝트 주소 (로그인 확인에 씀) — 두 프로젝트 모두 있음(2026-12-14)
   - `VITE_SUPABASE_ANON_KEY` — Supabase anon 공개 키 — 두 프로젝트 모두 있음(2026-12-15). `VITE_` 이름은 Vercel이 Secret으로 못 넣게 해서 moabom 쪽은 Config로 넣음
-- [ ] GitHub 리포 Secrets 11개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
+- [x] GitHub 리포 Secrets 10개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`,
-  `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON`
-  - 2026-12-15 현재 들어간 것(10개): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APPLE_TEAM_ID`(`B5PZ5JX6MR`), `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`,
-    `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`(`upload`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`. 남은 것: `PLAY_SERVICE_ACCOUNT_JSON`
+  `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` — 2026-12-15 모두 들어감
+  - `APPLE_TEAM_ID`=`B5PZ5JX6MR`, `ANDROID_KEY_ALIAS`=`upload`
+  - `PLAY_SERVICE_ACCOUNT_JSON`은 쓰지 않음: 조직 정책(`iam.disableServiceAccountKeyCreation`, 새 조직 기본값)이 서비스 계정 키 만들기를 막아서,
+    Google Play 업로드는 **키 없는 로그인(Workload Identity Federation)**으로 바꿈(2026-12-15)
+- [x] Google Play 업로드용 키 없는 로그인 (2026-12-15)
+  - Google Cloud 프로젝트 "Book"(`book-496515`, 번호 730581442897)에서 Google Play Android Developer API·IAM Service Account Credentials API 켬
+  - 서비스 계정 `moabom-play-upload@book-496515.iam.gserviceaccount.com` (Cloud 역할 없음, 키 없음)
+  - 워크로드 아이덴티티 풀 `github` / 공급업체 `moabom`(OIDC, 발급자 `https://token.actions.githubusercontent.com`),
+    조건 `assertion.repository == 'Jae99-Hub/moabom'` → 이 리포의 GitHub Actions만 로그인 가능
+  - 서비스 계정에 "작업 부하 ID 사용자" 역할: `principalSet://…/workloadIdentityPools/github/attribute.repository/Jae99-Hub/moabom`만
+  - Play Console 사용자 및 권한: 서비스 계정을 모아봄 앱에만 초대, "앱 정보 보기"·"앱 품질 정보 보기"·"앱을 테스트 트랙으로 출시"만(프로덕션 출시 불가)
+  - 아직 실제 업로드로 확인하지 않음 → 다음 `submit-android-*` 태그에서 확인
   - 업로드 키는 `문서\모아봄 서명키\moabom-upload.jks`(별칭 `upload`, CN=minjae jung, C=KR, 10,000일). 파일과 비밀번호를 함께 백업할 것
   - App Store Connect API 키는 모아봄 전용 "Moabom CI"(**관리자** 권한): `ASC_KEY_ID`=`6JAJF7ZJNL`, `ASC_ISSUER_ID`=`b58c3052-63a5-4862-bb6a-42633efa8c58`, `ASC_KEY_P8`=`AuthKey_6JAJF7ZJNL.p8` 내용 전체.
     빌드가 클라우드 서명(`-allowProvisioningUpdates`)을 쓰므로 "앱 관리" 권한 키로는 "Cloud signing permission error"로 막힘(2026-12-15 submit-ios-2). 먼저 만든 "Moabom Upload"(`C694D66692`, 앱 관리)는 2026-12-15 무효화함. 바탕화면의 `AuthKey_C694D66692.p8`도 지워도 됨
