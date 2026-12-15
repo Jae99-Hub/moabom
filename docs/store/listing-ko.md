@@ -92,7 +92,9 @@
 - [ ] GitHub 리포 Secrets 11개 등록 (`.github/workflows/mobile.yml` 맨 위 설명 참고)
   `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`,
   `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON`
-  - 2026-12-15 현재 들어간 것: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APPLE_TEAM_ID`(`B5PZ5JX6MR`)
+  - 2026-12-15 현재 들어간 것(10개): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APPLE_TEAM_ID`(`B5PZ5JX6MR`), `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`,
+    `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`(`upload`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`. 남은 것: `PLAY_SERVICE_ACCOUNT_JSON`
+  - 업로드 키는 `문서\모아봄 서명키\moabom-upload.jks`(별칭 `upload`, CN=minjae jung, C=KR, 10,000일). 파일과 비밀번호를 함께 백업할 것
   - App Store Connect API 키는 모아봄 전용 "Moabom Upload"(앱 관리 권한)를 새로 만듦: `ASC_KEY_ID`=`C694D66692`, `ASC_ISSUER_ID`=`b58c3052-63a5-4862-bb6a-42633efa8c58`, `ASC_KEY_P8`=`AuthKey_C694D66692.p8` 내용 전체
 - [ ] Google Play는 첫 업로드를 Play Console에서 손으로 한다 (그 뒤부터 `submit-android-*` 태그로 자동 제출)
 - [ ] Supabase SQL Editor에서 `supabase/hardening.sql`의 ⑤ 실행 전 확인(읽기만) → 결과 확인 후 ⑤(계정 삭제 함수) 실행.
