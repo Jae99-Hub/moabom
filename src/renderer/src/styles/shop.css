@@ -1,7 +1,7 @@
 /* 새 화면(시안 I) — <html data-look="bookshop">일 때 (기본). 설정에서 '예전 화면'을 고르면 이 값이 빠져 예전 화면 그대로.
    틀: 왼쪽 메뉴(종류 › 갈래 나무) + 위 한 줄(제목·상태·정렬·찾기·표지|일기)
-   옷: 종이색 바탕, 삼베색 띠, 숲색 단추(또는 먹과 남색), 글꼴은 제목·본문 모두 마루 부리(끝이 둥근 명조, styles/fonts.css), 선반 위 표지
-   글꼴 파일은 앱에 함께 담는다(fonts/maruburi). 읽지 못하면 본명조·나눔명조·바탕 순으로 대신 보인다. */
+   옷: 종이색 바탕, 삼베색 띠, 숲색 단추(또는 먹과 남색), 글꼴은 예전 화면과 같은 고딕, 선반 위 표지
+   (2026-12-17 마루 부리 명조에서 고딕으로 되돌림 — 사용자가 예전 고딕이 더 좋다고 함) */
 
 /* 색은 두 가지 — 기본 '종이와 먹'(A), 설정 > 앱 > 색에서 '먹과 남색'(C, <html data-pal="ink">). 밝게·어둡게는 따로 고른다.
    --s-green / --s-peach는 이름만 남은 것: 단추 색(강조색)과 띠 색이다. */
@@ -12,8 +12,9 @@ html[data-look='bookshop'] {
   --s-shadow: rgba(60, 45, 30, 0.45); --s-shelf: #d5c8b6;
   --s-cover-ink: #2b2724; --s-cover-soft: #70665e;
   --s-tone-0: #dfe4d9; --s-tone-1: #eee2cc; --s-tone-2: #dde2e6; --s-tone-3: #ecdccf;
-  --s-serif: 'MaruBuri', 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif;
-  --s-sans: 'MaruBuri', 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif;
+  /* 글꼴은 예전 화면과 같은 고딕(윈도 맑은 고딕, 아이폰 애플 고딕, 안드로이드 기본 고딕). 제목(--s-head)도 같은 글꼴 */
+  --s-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --s-head: var(--s-sans);
   --s-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 html[data-look='bookshop'][data-theme='dark'] {
@@ -51,7 +52,7 @@ html[data-look='bookshop'] {
   --bg-active: var(--s-peach); --bg-input: var(--s-side); --bg-tertiary: var(--s-sand); --surface-2: var(--s-side);
 }
 html[data-look='bookshop'] body { font-family: var(--s-sans); background: var(--s-bg); color: var(--s-ink); }
-html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-title { font-family: var(--s-serif); }
+html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-title { font-family: var(--s-head); }
 
 /* ── 바탕 정리 (이 화면 안에서만) ── */
 :where(.shop) button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: inherit; }
@@ -69,7 +70,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 /* ── 왼쪽 메뉴 ── */
 .shop-side { display: flex; flex-direction: column; min-height: 0; padding: 26px 16px 16px; background: var(--s-side); border-right: 1px solid var(--s-line); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--s-peach-d) transparent; }
 .shop-logo { padding: 0 12px; }
-.shop-logo b { display: block; font: 700 30px/1.15 var(--s-serif); letter-spacing: 0.04em; }
+.shop-logo b { display: block; font: 700 30px/1.15 var(--s-head); letter-spacing: 0.04em; }
 .shop-logo span { font-size: 13px; color: var(--s-soft); }
 .shop-new { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; margin: 20px 0 18px; border-radius: 24px; background: var(--s-green); color: var(--s-on-green); flex-shrink: 0; transition: background 0.15s, transform 0.15s; }
 .shop-new:hover { background: var(--s-green-d); transform: translateY(-1px); }
@@ -78,7 +79,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .shop-tree-row { display: flex; align-items: center; }
 .shop-tree-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 21px; transition: background 0.12s; }
 .shop-tree-btn:hover { background: var(--s-sand); }
-.shop-tree-btn.top { font: 400 17px var(--s-serif); }
+.shop-tree-btn.top { font: 400 17px var(--s-head); }
 .shop-tree-btn .t-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shop-tree-btn .t-c { margin-left: auto; font: 13px var(--s-sans); color: var(--s-soft); font-variant-numeric: tabular-nums; }
 .shop-tree-btn[aria-pressed='true'] { background: var(--s-peach); }
@@ -107,7 +108,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .shop-main.in-ab { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .shop-main.in-ab > .shop-body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; }
 .shop-head { display: flex; align-items: center; gap: 12px; }
-.shop-head h1 { display: flex; align-items: baseline; gap: 10px; min-width: 0; max-width: 44%; flex-shrink: 0; font: 700 28px/1.3 var(--s-serif); }
+.shop-head h1 { display: flex; align-items: baseline; gap: 10px; min-width: 0; max-width: 44%; flex-shrink: 0; font: 700 28px/1.3 var(--s-head); }
 .shop-ttl { display: none; }
 .shop-ttl-d { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shop-head h1 small { font: 15px var(--s-sans); color: var(--s-soft); white-space: nowrap; }
@@ -144,20 +145,20 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .now-slide { display: grid; grid-template-columns: 124px minmax(0, 1fr) minmax(0, 0.9fr); gap: 32px; align-items: center; padding: 24px 36px; }
 .now-cover { display: block; aspect-ratio: 300 / 440; border-radius: 4px; overflow: hidden; box-shadow: 0 14px 26px -12px var(--s-shadow); transition: transform 0.25s var(--s-ease); }
 .now-cover:hover { transform: translateY(-3px); }
-.now-t { font: 700 27px/1.3 var(--s-serif); }
+.now-t { font: 700 27px/1.3 var(--s-head); }
 .now-by { color: var(--s-soft); margin-top: 2px; }
 .shop-bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--s-ink) 14%, transparent); margin-top: 14px; max-width: 320px; overflow: hidden; }
 .shop-bar i { display: block; height: 100%; background: var(--s-green); border-radius: 4px; }
 .now-acts { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 .now-said { background: var(--s-paper); border-radius: 20px; padding: 20px 26px; }
-.now-said p { font: 400 19px/1.65 var(--s-serif); }
+.now-said p { font: 400 19px/1.65 var(--s-head); }
 .now-said cite { display: block; font-style: normal; font-size: 14px; color: var(--s-soft); margin-top: 10px; }
 .now-said.empty p { font: 16px/1.6 var(--s-sans); color: var(--s-soft); }
 .now-said.empty .shop-txb { margin: 6px 0 0 -12px; }
 .now .shop-txb:hover { background: color-mix(in srgb, var(--s-paper) 60%, transparent); }
 /* 여러 편: 한 편일 때의 띠를 그대로 두고 옆으로 넘긴다 */
 .now-h { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 10px 24px 0 36px; }
-.now-h h2 { font: 700 19px/1.3 var(--s-serif); }
+.now-h h2 { font: 700 19px/1.3 var(--s-head); }
 .now-h h2 small { font: 15px var(--s-sans); color: var(--s-soft); margin-left: 8px; font-variant-numeric: tabular-nums; }
 .now-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; border-radius: 0 0 28px 28px; }
 .now-track::-webkit-scrollbar { display: none; }
@@ -173,7 +174,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 
 /* ── 선반 ── */
 .shelf-h { display: flex; align-items: center; gap: 6px 14px; margin-top: 40px; flex-wrap: wrap; }
-.shelf-h h2 { font: 700 23px/1.3 var(--s-serif); }
+.shelf-h h2 { font: 700 23px/1.3 var(--s-head); }
 .shelf-h h2 small { font: 15px var(--s-sans); color: var(--s-soft); margin-left: 6px; }
 .shelf-g { display: flex; flex-wrap: wrap; gap: 2px; }
 .shelf-g button { height: 36px; padding: 0 11px; border-radius: 18px; font-size: 15px; white-space: nowrap; transition: background 0.15s; }
@@ -190,14 +191,14 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .shop-book.checked .shop-book-c > .shop-cover { outline: 3px solid var(--s-green); outline-offset: 3px; }
 .shop-check { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px; background: var(--s-paper); color: var(--s-green); box-shadow: inset 0 0 0 1.5px var(--s-green); }
 .shop-book.checked .shop-check { background: var(--s-green); color: var(--s-on-green); }
-.shop-book-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 22px; font: 700 15px/1.4 var(--s-serif); }
+.shop-book-t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 22px; font: 700 15px/1.4 var(--s-head); }
 .shop-book-m { display: block; margin-top: 2px; font-size: 13px; color: var(--s-soft); line-height: 1.5; }
 .shop-book-m > * + *::before { content: ' · '; color: var(--s-soft); }
 .shop-st { display: inline-block; padding: 0 9px; border-radius: 11px; background: var(--s-peach); color: var(--s-ink); font-size: 12px; }
 .shop-st + *::before { content: ' '; }
 .shop-cover { display: block; width: 100%; aspect-ratio: 300 / 440; object-fit: cover; overflow: hidden; }
 .shop-cover.typeset { display: flex; flex-direction: column; justify-content: space-between; padding: 16% 12% 12%; text-align: center; color: var(--s-cover-ink); container-type: inline-size; }
-.shop-cover.typeset b { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; font: 700 clamp(9px, 11cqw, 17px)/1.45 var(--s-serif); }
+.shop-cover.typeset b { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; font: 700 clamp(9px, 11cqw, 17px)/1.45 var(--s-head); }
 .shop-cover.typeset span { font-size: clamp(8px, 7.5cqw, 12px); color: var(--s-cover-soft); }
 .shop-cover.tone-0 { background: var(--s-tone-0); } .shop-cover.tone-1 { background: var(--s-tone-1); }
 .shop-cover.tone-2 { background: var(--s-tone-2); } .shop-cover.tone-3 { background: var(--s-tone-3); }
@@ -210,7 +211,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .wrote li:nth-child(3n + 1) { padding-left: 0; border-left: 0; }
 .wrote li:nth-child(3n) { padding-right: 0; }
 .wrote li button { display: block; width: 100%; }
-.wrote b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 700 18px/1.4 var(--s-serif); }
+.wrote b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 700 18px/1.4 var(--s-head); }
 .wrote-m { display: block; font-size: 14px; color: var(--s-soft); margin-top: 2px; }
 .wrote-t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px; line-height: 1.8; }
 .wrote li button:hover b { color: var(--s-green); }
@@ -226,7 +227,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .ystep button:hover { background: var(--s-paper); }
 .ystep button:disabled { opacity: 0.35; cursor: default; background: none; }
 .ystep .prev .ic { rotate: 180deg; }
-.ystep .y { padding: 0 6px; font: 700 16px var(--s-serif); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ystep .y { padding: 0 6px; font: 700 16px var(--s-head); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .y-m { display: none; }
 .months { position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; padding: 4px; background: var(--s-sand); border-radius: 24px; }
 .months > * { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 40px; border-radius: 20px; font-size: 15px; line-height: 1.2; white-space: nowrap; }
@@ -237,28 +238,28 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
 .months [aria-current='true'] { background: var(--s-green); color: var(--s-on-green); }
 .months [aria-current='true']:hover { background: var(--s-green-d); }
 .months [aria-current='true'] i { color: color-mix(in srgb, var(--s-on-green) 86%, transparent); }
-.shop-mo { font: 700 22px/1.3 var(--s-serif); margin-top: 30px; padding-bottom: 10px; border-bottom: 1px solid var(--s-line); scroll-margin-top: 70px; }
+.shop-mo { font: 700 22px/1.3 var(--s-head); margin-top: 30px; padding-bottom: 10px; border-bottom: 1px solid var(--s-line); scroll-margin-top: 70px; }
 .shop-mo.none { font-size: 19px; color: var(--s-soft); }
 .shop-e { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 18px; padding: 22px 0; }
 .shop-e + .shop-e { border-top: 1px solid var(--s-line); }
-.when b { display: block; font: 700 28px/1.15 var(--s-serif); }
+.when b { display: block; font: 700 28px/1.15 var(--s-head); }
 .when span { font-size: 13px; color: var(--s-soft); }
 .e-h { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; align-items: center; }
 .e-thumb { display: block; border-radius: 2px; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 10px -6px var(--s-shadow); }
 .e-thumb .shop-cover.typeset { padding: 10% 8%; }
-.shop-e h3 { font: 700 19px/1.4 var(--s-serif); }
+.shop-e h3 { font: 700 19px/1.4 var(--s-head); }
 .shop-e h3 button { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-align: left; }
 .shop-e h3 button:hover { color: var(--s-green); }
 .e-m { font-size: 14px; color: var(--s-soft); margin-top: 2px; }
 .e-txt { margin-top: 12px; font-size: 16.5px; line-height: 1.85; white-space: pre-line; }
 .e-txt.clip { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .e-txt + .shop-txb { margin: 4px 0 0 -12px; }
-.e-q { margin-top: 12px; padding: 12px 18px; background: var(--s-mint); border-radius: 16px; font: 16px/1.7 var(--s-serif); color: var(--s-green-d); }
+.e-q { margin-top: 12px; padding: 12px 18px; background: var(--s-mint); border-radius: 16px; font: 16px/1.7 var(--s-head); color: var(--s-green-d); }
 .e-yet { margin-top: 10px; color: var(--s-soft); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .jr-side { position: sticky; top: 0; margin-top: 12px; padding: 6px 24px; background: var(--s-side); border-radius: 24px; }
 .jr-side section { padding: 18px 0; }
 .jr-side section + section { border-top: 1px solid var(--s-line); }
-.jr-side h2 { font: 700 17px var(--s-serif); }
+.jr-side h2 { font: 700 17px var(--s-head); }
 .jr-side h2 small { font: 13px var(--s-sans); color: var(--s-soft); margin-left: 6px; }
 .rd { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; margin: 12px 0 4px; padding: 4px; border-radius: 12px; text-align: left; transition: background 0.12s; }
 .rd:hover { background: var(--s-sand); }
@@ -338,7 +339,7 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
   .cal { top: 60px; margin: 0 -18px; padding: 6px 0 8px 18px; gap: 8px; }
   .ystep { height: 44px; padding: 0 2px; }
   .ystep .prev, .ystep .next, .ystep .y { display: none; }
-  .y-m { position: relative; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px 0 12px; font: 700 15px var(--s-serif); white-space: nowrap; }
+  .y-m { position: relative; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 8px 0 12px; font: 700 15px var(--s-head); white-space: nowrap; }
   .y-m select { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
   .months { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 50px; gap: 4px; overflow-x: auto; padding: 0 18px 0 0; background: none; border-radius: 0; scrollbar-width: none; }
   .months::-webkit-scrollbar { display: none; }
@@ -362,13 +363,13 @@ html[data-look='bookshop'] .modal-title, html[data-look='bookshop'] .detail-titl
   .shop-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; overflow: auto; background: var(--s-bg); border-radius: 24px 24px 0 0; padding: 8px 14px 28px; animation: shop-up 0.3s var(--s-ease); }
   @keyframes shop-up { from { transform: translateY(40px); opacity: 0; } }
   .sheet-h { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 0 0 12px; }
-  .sheet-h h2 { font: 700 20px var(--s-serif); }
+  .sheet-h h2 { font: 700 20px var(--s-head); }
   .shop-sheet .shop-tree-btn { min-height: 46px; }
   .shop-sheet .shop-tree-sub { animation: none; }
   .shop-sheet .shop-tree-sub .shop-tree-btn { min-height: 42px; }
   .shop-picks.in-sheet { margin: 14px 4px 0; padding-top: 14px; border-top: 1px solid var(--s-line); }
   .shop-picks.in-sheet .shop-sel, .shop-picks.in-sheet select { flex: 1; width: 100%; }
-  .sheet-link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 12px; border-radius: 23px; font: 17px var(--s-serif); }
+  .sheet-link { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin-top: 8px; padding: 0 12px; border-radius: 23px; font: 17px var(--s-head); }
   .sheet-link:hover { background: var(--s-sand); }
 }
 

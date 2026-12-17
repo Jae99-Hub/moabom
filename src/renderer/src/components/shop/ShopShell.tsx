@@ -14,7 +14,6 @@ import ShopTree from './ShopTree'
 import ShopShelves from './ShopShelves'
 import ShopDiary from './ShopDiary'
 import { Icon } from './parts'
-import '../../styles/fonts.css'
 import '../../styles/shop.css'
 
 const AnthologyScreen = lazy(() => import('../anthology/AnthologyScreen'))
